@@ -1,0 +1,439 @@
+from flask import Blueprint, request, jsonify
+from models.payment_models import PaymentRequest, PaymentResponse, PaymentStatus, payment_statuses
+from utils.razorpay_service import RazorpayService
+import json
+from datetime import datetime
+
+payment_bp = Blueprint('payment', __name__)
+razorpay_service = RazorpayService()
+
+@payment_bp.route('/create-order', methods=['POST'])
+def create_order():
+    """Create order with Razorpay"""
+    try:
+        data = request.get_json()
+        print(f"📥 Received create-order request: {data}")
+        
+        # Create order
+        order = razorpay_service.create_order(
+            amount=data['amount'],
+            currency=data['currency'],
+            receipt=data.get('receipt', f"receipt_{int(datetime.now().timestamp())}"),
+            notes=data.get('notes', {})
+        )
+        print(f"✅ Order created successfully: {order['id']}")
+        
+        return jsonify({
+            'success': True,
+            'id': order['id'],
+            'order_id': order['id'],
+            'amount': order['amount'],
+            'currency': order['currency'],
+            'status': order['status'],
+            'receipt': order['receipt'],
+            'created_at': order['created_at'],
+            'notes': order.get('notes', {})
+        }), 200
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error creating order: {str(e)}'
+        }), 500
+
+@payment_bp.route('/create-payment', methods=['POST'])
+def create_payment():
+    """Create payment with Razorpay"""
+    try:
+        data = request.get_json()
+        
+        # Create payment request
+        payment_request = PaymentRequest(
+            order_id=data['order_id'],
+            amount=data['amount'],
+            currency=data['currency'],
+            method=data['method'],
+            card_number=data.get('card_number'),
+            card_name=data.get('card_name'),
+            card_expiry_month=data.get('card_expiry_month'),
+            card_expiry_year=data.get('card_expiry_year'),
+            card_cvv=data.get('card_cvv'),
+            upi_id=data.get('upi_id'),
+            bank_code=data.get('bank_code'),
+            wallet=data.get('wallet'),
+            customer_name=data.get('customer_name'),
+            customer_email=data.get('customer_email'),
+            customer_phone=data.get('customer_phone')
+        )
+        
+        # Create payment
+        response = razorpay_service.create_payment(payment_request)
+        
+        return jsonify({
+            'success': response.success,
+            'payment_id': response.payment_id,
+            'order_id': response.order_id,
+            'status': response.status,
+            'message': response.message,
+            'data': response.data
+        }), 200 if response.success else 400
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error creating payment: {str(e)}'
+        }), 500
+
+@payment_bp.route('/capture-payment', methods=['POST'])
+def capture_payment():
+    """Capture payment"""
+    try:
+        data = request.get_json()
+        payment_id = data['payment_id']
+        amount = data['amount']
+        
+        response = razorpay_service.capture_payment(payment_id, amount)
+        
+        return jsonify({
+            'success': response.success,
+            'payment_id': response.payment_id,
+            'status': response.status,
+            'message': response.message,
+            'data': response.data
+        }), 200 if response.success else 400
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error capturing payment: {str(e)}'
+        }), 500
+
+@payment_bp.route('/payment-status/<payment_id>', methods=['GET'])
+def get_payment_status(payment_id):
+    """Get payment status"""
+    try:
+        # First check our local storage
+        if payment_id in payment_statuses:
+            payment_status = payment_statuses[payment_id]
+            return jsonify({
+                'success': True,
+                'payment_id': payment_id,
+                'order_id': payment_status.order_id,
+                'status': payment_status.status,
+                'amount': payment_status.amount,
+                'currency': payment_status.currency,
+                'method': payment_status.method,
+                'created_at': payment_status.created_at.isoformat(),
+                'captured_at': payment_status.captured_at.isoformat() if payment_status.captured_at else None,
+                'failed_reason': payment_status.failed_reason
+            }), 200
+        
+        # If not in local storage, fetch from Razorpay
+        response = razorpay_service.get_payment_status(payment_id)
+        
+        return jsonify({
+            'success': response.success,
+            'payment_id': response.payment_id,
+            'order_id': response.order_id,
+            'status': response.status,
+            'message': response.message,
+            'data': response.data
+        }), 200 if response.success else 400
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error getting payment status: {str(e)}'
+        }), 500
+
+@payment_bp.route('/webhook', methods=['POST'])
+def webhook():
+    """Handle Razorpay webhooks"""
+    try:
+        payload = request.get_data(as_text=True)
+        signature = request.headers.get('X-Razorpay-Signature')
+        
+        print(f"🔔 Webhook received: {request.headers.get('X-Razorpay-Event')}")
+        print(f"📦 Payload: {payload[:200]}...")
+        
+        # Verify webhook signature
+        if not razorpay_service.verify_webhook_signature(payload, signature):
+            print("❌ Invalid webhook signature")
+            return jsonify({'error': 'Invalid signature'}), 400
+        
+        # Parse webhook data
+        webhook_data = json.loads(payload)
+        event = webhook_data.get('event')
+        payment_data = webhook_data.get('payload', {}).get('payment', {})
+        order_data = webhook_data.get('payload', {}).get('order', {})
+        
+        print(f"🎯 Event: {event}")
+        print(f"💳 Payment ID: {payment_data.get('id')}")
+        print(f"📋 Order ID: {order_data.get('id')}")
+        
+        # Handle different webhook events
+        if event == 'payment.captured':
+            payment_id = payment_data.get('id')
+            order_id = payment_data.get('order_id')
+            
+            print(f"✅ Payment captured: {payment_id}")
+            
+            # Update payment status
+            if payment_id in payment_statuses:
+                payment_statuses[payment_id].status = 'captured'
+                payment_statuses[payment_id].captured_at = datetime.now()
+            else:
+                # Create new payment status from webhook data
+                payment_statuses[payment_id] = PaymentStatus(
+                    payment_id=payment_id,
+                    order_id=order_id,
+                    status='captured',
+                    amount=payment_data.get('amount', 0),
+                    currency=payment_data.get('currency', 'INR'),
+                    method=payment_data.get('method', 'unknown'),
+                    created_at=datetime.fromtimestamp(payment_data.get('created_at', 0)),
+                    captured_at=datetime.now()
+                )
+                
+        elif event == 'payment.failed':
+            payment_id = payment_data.get('id')
+            order_id = payment_data.get('order_id')
+            
+            print(f"❌ Payment failed: {payment_id}")
+            
+            # Update payment status
+            if payment_id in payment_statuses:
+                payment_statuses[payment_id].status = 'failed'
+                payment_statuses[payment_id].failed_reason = payment_data.get('error_description', 'Payment failed')
+            else:
+                # Create new payment status from webhook data
+                payment_statuses[payment_id] = PaymentStatus(
+                    payment_id=payment_id,
+                    order_id=order_id,
+                    status='failed',
+                    amount=payment_data.get('amount', 0),
+                    currency=payment_data.get('currency', 'INR'),
+                    method=payment_data.get('method', 'unknown'),
+                    created_at=datetime.fromtimestamp(payment_data.get('created_at', 0)),
+                    failed_reason=payment_data.get('error_description', 'Payment failed')
+                )
+        
+        print(f"📊 Total payments in memory: {len(payment_statuses)}")
+        return jsonify({'status': 'success', 'event': event}), 200
+        
+    except Exception as e:
+        print(f"💥 Webhook error: {str(e)}")
+        return jsonify({
+            'error': f'Webhook processing failed: {str(e)}'
+        }), 500
+
+@payment_bp.route('/payment-callback', methods=['GET'])
+def payment_callback():
+    """Handle payment callback from Razorpay"""
+    try:
+        # Get payment details from query parameters
+        payment_id = request.args.get('razorpay_payment_id')
+        order_id = request.args.get('razorpay_order_id')
+        signature = request.args.get('razorpay_signature')
+        
+        print(f"🔔 Payment Callback received:")
+        print(f"   Payment ID: {payment_id}")
+        print(f"   Order ID: {order_id}")
+        print(f"   Signature: {signature}")
+        
+        if payment_id and order_id:
+            # Update payment status to captured
+            if payment_id in payment_statuses:
+                payment_statuses[payment_id].status = 'captured'
+                payment_statuses[payment_id].captured_at = datetime.now()
+                print(f"✅ Payment {payment_id} marked as captured")
+            else:
+                # Create new payment status
+                payment_statuses[payment_id] = PaymentStatus(
+                    payment_id=payment_id,
+                    order_id=order_id,
+                    status='captured',
+                    amount=0,  # Will be updated from Razorpay
+                    currency='INR',
+                    method='upi',
+                    created_at=datetime.now(),
+                    captured_at=datetime.now()
+                )
+                print(f"✅ New payment {payment_id} created and marked as captured")
+        
+        # Return success page
+        return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Payment Success</title>
+            <style>
+                body { font-family: Arial, sans-serif; text-align: center; padding: 50px; }
+                .success { color: green; font-size: 24px; }
+                .info { color: #666; margin-top: 20px; }
+            </style>
+        </head>
+        <body>
+            <div class="success">✅ Payment Successful!</div>
+            <div class="info">You can now close this window and return to the app.</div>
+        </body>
+        </html>
+        """, 200
+        
+    except Exception as e:
+        print(f"💥 Payment callback error: {str(e)}")
+        return jsonify({'error': f'Callback processing failed: {str(e)}'}), 500
+
+@payment_bp.route('/payment/webview', methods=['GET'])
+def payment_webview():
+    """Create a webview payment page"""
+    try:
+        # Get parameters from query string
+        order_id = request.args.get('order_id')
+        amount = request.args.get('amount')
+        currency = request.args.get('currency', 'INR')
+        description = request.args.get('description', 'Payment')
+        name = request.args.get('name', 'Customer')
+        email = request.args.get('email', 'customer@example.com')
+        contact = request.args.get('contact', '')
+        
+        if not order_id or not amount:
+            return jsonify({'error': 'Missing required parameters'}), 400
+        
+        # Create Razorpay checkout page
+        html_content = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Payment Gateway</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+            <style>
+                body {{
+                    font-family: Arial, sans-serif;
+                    margin: 0;
+                    padding: 20px;
+                    background-color: #f5f5f5;
+                }}
+                .container {{
+                    max-width: 400px;
+                    margin: 0 auto;
+                    background: white;
+                    padding: 30px;
+                    border-radius: 10px;
+                    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+                }}
+                .logo {{
+                    text-align: center;
+                    margin-bottom: 20px;
+                }}
+                .amount {{
+                    font-size: 24px;
+                    font-weight: bold;
+                    color: #333;
+                    text-align: center;
+                    margin: 20px 0;
+                }}
+                .details {{
+                    background: #f8f9fa;
+                    padding: 15px;
+                    border-radius: 5px;
+                    margin: 20px 0;
+                }}
+                .btn {{
+                    width: 100%;
+                    padding: 15px;
+                    background: #007bff;
+                    color: white;
+                    border: none;
+                    border-radius: 5px;
+                    font-size: 16px;
+                    cursor: pointer;
+                    margin-top: 20px;
+                }}
+                .btn:hover {{
+                    background: #0056b3;
+                }}
+                .loading {{
+                    display: none;
+                    text-align: center;
+                    margin-top: 20px;
+                }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="logo">
+                    <h2>Payment Gateway</h2>
+                </div>
+                
+                <div class="amount">₹{int(amount) / 100:.2f}</div>
+                
+                <div class="details">
+                    <p><strong>Order ID:</strong> {order_id}</p>
+                    <p><strong>Description:</strong> {description}</p>
+                    <p><strong>Customer:</strong> {name}</p>
+                </div>
+                
+                <button class="btn" onclick="openRazorpay()">Pay Now</button>
+                
+                <div class="loading" id="loading">
+                    <p>Processing payment...</p>
+                </div>
+            </div>
+            
+            <script>
+                function openRazorpay() {{
+                    document.getElementById('loading').style.display = 'block';
+                    
+                    var options = {{
+                        "key": "rzp_test_RKwdA9DaWfsEjQ",
+                        "amount": "{amount}",
+                        "currency": "{currency}",
+                        "name": "Payment Demo App",
+                        "description": "{description}",
+                        "order_id": "{order_id}",
+                        "prefill": {{
+                            "name": "{name}",
+                            "email": "{email}",
+                            "contact": "{contact}"
+                        }},
+                        "theme": {{
+                            "color": "#007bff"
+                        }},
+                        "handler": function (response) {{
+                            // Payment successful
+                            window.location.href = 'payment_success?razorpay_payment_id=' + 
+                                response.razorpay_payment_id + 
+                                '&razorpay_order_id=' + response.razorpay_order_id + 
+                                '&razorpay_signature=' + response.razorpay_signature;
+                        }},
+                        "modal": {{
+                            "ondismiss": function() {{
+                                // Payment cancelled
+                                document.getElementById('loading').style.display = 'none';
+                                window.location.href = 'payment_cancelled?error=Payment cancelled by user';
+                            }}
+                        }}
+                    }};
+                    
+                    var rzp = new Razorpay(options);
+                    rzp.open();
+                }}
+            </script>
+        </body>
+        </html>
+        """
+        
+        return html_content, 200, {'Content-Type': 'text/html'}
+        
+    except Exception as e:
+        return jsonify({'error': f'Error creating webview: {str(e)}'}), 500
+
+@payment_bp.route('/health', methods=['GET'])
+def health_check():
+    """Health check endpoint"""
+    return jsonify({
+        'status': 'healthy',
+        'message': 'Payment service is running'
+    }), 200
