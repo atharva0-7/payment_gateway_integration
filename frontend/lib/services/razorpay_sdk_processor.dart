@@ -1,5 +1,6 @@
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:flutter/material.dart';
+import 'package:razorpay_flutter_app/data/models/payment_result.dart';
 import '../presentation/screens/razorpay_webview_screen.dart';
 
 class RazorpaySdkProcessor {
@@ -185,18 +186,3 @@ class RazorpaySdkProcessor {
   }
 }
 
-class PaymentResult {
-  final bool success;
-  final String paymentId;
-  final String orderId;
-  final String signature;
-  final String message;
-
-  PaymentResult({
-    required this.success,
-    required this.paymentId,
-    required this.orderId,
-    required this.signature,
-    required this.message,
-  });
-}
