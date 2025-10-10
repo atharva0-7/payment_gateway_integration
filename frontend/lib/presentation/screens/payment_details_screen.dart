@@ -55,14 +55,15 @@ class _PaymentDetailsScreenState extends State<PaymentDetailsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset('assets/app_logo.png', height: 52, width: 52),
-            const SizedBox(width: 12),
-            const Text('Payment Details'),
-          ],
-        ),
+        title:
+        // title: Row(
+        // mainAxisSize: MainAxisSize.min,
+        // children: [
+        // Image.asset('assets/app_logo.png', height: 52, width: 52),
+        // const SizedBox(width: 12),
+        const Text('Payment Details'),
+        // ],
+        // ),
         backgroundColor: AppTheme.primaryColor,
         foregroundColor: Colors.white,
       ),

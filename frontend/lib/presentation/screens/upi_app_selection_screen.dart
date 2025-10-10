@@ -131,14 +131,15 @@ class _UpiAppSelectionScreenState extends State<UpiAppSelectionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset('assets/app_logo.png', height: 52, width: 52),
-            const SizedBox(width: 12),
-            const Text('Select UPI App'),
-          ],
-        ),
+        title:
+        // title: Row(
+        // mainAxisSize: MainAxisSize.min,
+        // children: [
+        // Image.asset('assets/app_logo.png', height: 52, width: 52),
+        // const SizedBox(width: 12),
+        const Text('Select UPI App'),
+        // ],
+        // ),
         backgroundColor: AppTheme.primaryColor,
         foregroundColor: Colors.white,
       ),

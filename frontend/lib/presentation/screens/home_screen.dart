@@ -50,24 +50,24 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           child: SafeArea(
             child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    height: 70,
-                    width: 70,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      color: Colors.white.withOpacity(0.1),
-                    ),
-                    padding: const EdgeInsets.all(8),
-                    child: Image.asset(
-                      'assets/app_logo.png',
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  const SizedBox(width: 20),
-                  const Text(
+              // child: Row(
+              //   mainAxisSize: MainAxisSize.min,
+              //   children: [
+              //     Container(
+              //       height: 70,
+              //       width: 70,
+              //       decoration: BoxDecoration(
+              //         borderRadius: BorderRadius.circular(8),
+              //         color: Colors.white.withOpacity(0.1),
+              //       ),
+              //       padding: const EdgeInsets.all(8),
+              //       child: Image.asset(
+              //         'assets/app_logo.png',
+              //         fit: BoxFit.contain,
+              //       ),
+              //     ),
+              //     const SizedBox(width: 20),
+            child:      const Text(
                     'Payment Gateway',
                     style: TextStyle(
                       fontSize: 24,
@@ -75,8 +75,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: Colors.white,
                     ),
                   ),
-                ],
-              ),
+                // ],
+              // ),
             ),
           ),
         ),
