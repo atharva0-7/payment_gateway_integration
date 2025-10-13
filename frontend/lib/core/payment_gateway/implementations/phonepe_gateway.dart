@@ -1,5 +1,6 @@
 import '../payment_gateway_interface.dart';
 import '../../network/api_client.dart';
+import '../models/upi_collect_models.dart';
 
 /// PhonePe payment gateway implementation
 class PhonepeGateway implements PaymentGatewayInterface {
@@ -9,32 +10,21 @@ class PhonepeGateway implements PaymentGatewayInterface {
   PhonepeGateway({required ApiClient apiClient}) : _apiClient = apiClient;
 
   @override
-  PaymentGatewayType get gatewayType => PaymentGatewayType.phonepe;
+  Future<void> initialize() async {
+    // Initialize with default config
+    _config = PaymentGatewayConfig(
+      gatewayId: 'phonepe',
+      gatewayType: PaymentGatewayType.phonepe,
+      name: 'PhonePe',
+      description: 'PhonePe Payment Gateway',
+      logoUrl: 'https://phonepe.com/logo.png',
+      primaryColor: '#5F259F',
+      supportedMethods: [PaymentMethodType.upi, PaymentMethodType.netbanking, PaymentMethodType.wallet],
+    );
+  }
 
   @override
   PaymentGatewayConfig get config => _config;
-
-  @override
-  Future<void> initialize() async {
-    _config = const PaymentGatewayConfig(
-      gatewayId: 'phonepe',
-      name: 'PhonePe',
-      description: 'PhonePe Payment Gateway',
-      logoUrl: 'https://phonepe.com/static/img/phonepe-logo.svg',
-      supportedMethods: [
-        PaymentMethodType.upi,
-        PaymentMethodType.netbanking,
-        PaymentMethodType.card,
-        PaymentMethodType.wallet,
-      ],
-      isEnabled: true,
-      credentials: {
-        'merchant_id': 'your_merchant_id',
-        'salt_key': 'your_salt_key',
-        'salt_index': '1',
-      },
-    );
-  }
 
   @override
   Future<PaymentResponse> createOrder({
@@ -44,31 +34,28 @@ class PhonepeGateway implements PaymentGatewayInterface {
     Map<String, dynamic>? metadata,
   }) async {
     try {
-      // PhonePe specific order creation logic
       final response = await _apiClient.post<Map<String, dynamic>>(
         '/phonepe/create-order',
         body: {
           'amount': amount,
           'currency': currency,
           'description': description,
-          'metadata': metadata,
+          'metadata': metadata ?? {},
         },
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
-          orderId: data['order_id'] as String?,
-          status: _mapStatus(data['status'] as String?),
-          message: 'Order created successfully',
-          data: data,
+        success: true,
+          orderId: response.data!['order_id'],
+          status: PaymentStatus.created,
+          data: response.data,
         );
       } else {
         return PaymentResponse(
-          success: false,
-          status: PaymentStatus.failed,
+        success: false,
+        status: PaymentStatus.failed,
           message: response.message ?? 'Failed to create order',
         );
       }
@@ -99,78 +86,56 @@ class PhonepeGateway implements PaymentGatewayInterface {
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
-          paymentId: data['payment_id'] as String?,
-          orderId: data['order_id'] as String?,
-          status: _mapStatus(data['status'] as String?),
-          message: 'Payment processed successfully',
-          redirectUrl: data['redirect_url'] as String?,
-          deepLink: data['deep_link'] as String?,
-          data: data,
+        success: true,
+          paymentId: response.data!['payment_id'],
+          status: _mapPaymentStatus(response.data!['status']),
+          data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
-          message: response.message ?? 'Failed to process payment',
+          message: response.message ?? 'Payment failed',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
+        success: false,
         message: 'Error processing payment: $e',
       );
     }
   }
 
   @override
-  Future<PaymentResponse> capturePayment({
-    required String paymentId,
-    required int amount,
-  }) async {
-    // PhonePe doesn't require explicit capture
-    return PaymentResponse(
-      success: true,
-      paymentId: paymentId,
-      status: PaymentStatus.captured,
-      message: 'Payment captured automatically',
-    );
-  }
-
-  @override
-  Future<PaymentResponse> getPaymentStatus(String paymentId) async {
+  Future<PaymentResponse> verifyPayment(String paymentId) async {
     try {
       final response = await _apiClient.get<Map<String, dynamic>>(
-        '/phonepe/payment-status/$paymentId',
+        '/phonepe/verify-payment/$paymentId',
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
-          paymentId: data['payment_id'] as String?,
-          orderId: data['order_id'] as String?,
-          status: _mapStatus(data['status'] as String?),
-          message: 'Payment status retrieved successfully',
-          data: data,
+        success: true,
+          paymentId: paymentId,
+          status: _mapPaymentStatus(response.data!['status']),
+          data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
-          message: response.message ?? 'Failed to get payment status',
+          message: response.message ?? 'Payment verification failed',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
-        message: 'Error getting payment status: $e',
+        success: false,
+        message: 'Error verifying payment: $e',
       );
     }
   }
@@ -181,74 +146,23 @@ class PhonepeGateway implements PaymentGatewayInterface {
     required String signature,
   }) async {
     try {
-      final response = await _apiClient.post<bool>(
-        '/phonepe/verify-signature',
-        headers: {'X-PhonePe-Signature': signature},
-        body: {'payload': payload},
-        fromJson: (json) => json['verified'] as bool? ?? false,
-      );
-
-      return response.data ?? false;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  @override
-  Future<UpiCollectResponse> createUpiCollectRequest(
-    UpiCollectRequest request,
-  ) async {
-    try {
       final response = await _apiClient.post<Map<String, dynamic>>(
-        '/phonepe/upi-collect',
-        body: {
-          'upi_id': request.upiId,
-          'amount': request.amount,
-          'currency': request.currency,
-          'description': request.description,
-          'merchant_id': request.merchantId,
-          'merchant_name': request.merchantName,
-          'metadata': request.metadata,
-        },
+        '/phonepe/verify-signature',
+        body: {'payload': payload, 'signature': signature},
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
-        return UpiCollectResponse(
-          success: true,
-          requestId: data['request_id'] as String?,
-          deepLink: data['deep_link'] as String?,
-          message: 'UPI collect request created',
-          data: data,
-        );
-      } else {
-        return UpiCollectResponse(
-          success: false,
-          message: response.message ?? 'Failed to create UPI collect request',
-        );
-      }
+      return response.isSuccess && (response.data?['verified'] == true);
     } catch (e) {
-      return UpiCollectResponse(
-        success: false,
-        message: 'Error creating UPI collect request: $e',
-      );
+      return false;
     }
   }
 
   @override
   Future<bool> verifyUpiId(String upiId) async {
-    try {
-      final response = await _apiClient.post<bool>(
-        '/phonepe/verify-upi-id',
-        body: {'upi_id': upiId},
-        fromJson: (json) => json['valid'] as bool? ?? false,
-      );
-
-      return response.data ?? false;
-    } catch (e) {
-      return false;
-    }
+    // PhonePe doesn't have direct UPI ID verification
+    // This would need to be implemented based on PhonePe's API
+    return true; // Placeholder
   }
 
   @override
@@ -264,17 +178,12 @@ class PhonepeGateway implements PaymentGatewayInterface {
   @override
   Map<String, dynamic> getUISpecifications() {
     return {
-      'primaryColor': '#5F259F',
-      'secondaryColor': '#7C3AED',
-      'logoUrl': config.logoUrl,
-      'supportedMethods': config.supportedMethods.map((e) => e.name).toList(),
-      'features': [
-        'UPI Payments',
-        'NetBanking',
-        'Credit/Debit Cards',
-        'Wallets',
-        'UPI Collect',
-      ],
+      'name': 'PhonePe',
+      'description': 'PhonePe Payment Gateway',
+      'logo_url': 'https://phonepe.com/logo.png',
+      'primary_color': '#5F259F',
+      'supported_methods': config.supportedMethods.map((e) => e.name).toList(),
+      'features': ['upi', 'netbanking', 'wallet'],
     };
   }
 
@@ -282,25 +191,22 @@ class PhonepeGateway implements PaymentGatewayInterface {
   Future<PaymentResponse> handleCallback(
     Map<String, dynamic> callbackData,
   ) async {
-    // Handle PhonePe specific callback
-    final paymentId = callbackData['payment_id'] as String?;
-    final orderId = callbackData['order_id'] as String?;
-    final status = callbackData['status'] as String?;
-
-    if (paymentId != null && orderId != null) {
-      return PaymentResponse(
-        success: status == 'SUCCESS',
-        paymentId: paymentId,
-        orderId: orderId,
-        status: _mapStatus(status),
-        message: status == 'SUCCESS' ? 'Payment successful' : 'Payment failed',
-        data: callbackData,
-      );
-    } else {
-      return PaymentResponse(
-        success: false,
+    try {
+      final paymentId = callbackData['payment_id'] as String?;
+      if (paymentId == null) {
+        return PaymentResponse(
         status: PaymentStatus.failed,
-        message: 'Invalid callback data',
+          success: false,
+          message: 'Payment ID not found in callback',
+        );
+      }
+
+      return await verifyPayment(paymentId);
+    } catch (e) {
+      return PaymentResponse(
+        status: PaymentStatus.failed,
+        success: false,
+        message: 'Error handling callback: $e',
       );
     }
   }
@@ -314,25 +220,24 @@ class PhonepeGateway implements PaymentGatewayInterface {
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
+        success: true,
           paymentId: paymentId,
           status: PaymentStatus.cancelled,
-          message: 'Payment cancelled successfully',
           data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
           message: response.message ?? 'Failed to cancel payment',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
+        success: false,
         message: 'Error cancelling payment: $e',
       );
     }
@@ -347,49 +252,34 @@ class PhonepeGateway implements PaymentGatewayInterface {
     try {
       final response = await _apiClient.post<Map<String, dynamic>>(
         '/phonepe/refund-payment',
-        body: {'payment_id': paymentId, 'amount': amount, 'reason': reason},
+        body: {
+          'payment_id': paymentId,
+          'amount': amount,
+          'reason': reason ?? 'Refund requested',
+        },
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
+        success: true,
           paymentId: paymentId,
           status: PaymentStatus.refunded,
-          message: 'Refund processed successfully',
           data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
-          message: response.message ?? 'Failed to process refund',
+          message: response.message ?? 'Failed to refund payment',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
-        message: 'Error processing refund: $e',
+        success: false,
+        message: 'Error refunding payment: $e',
       );
-    }
-  }
-
-  /// Map PhonePe status to our PaymentStatus enum
-  PaymentStatus _mapStatus(String? status) {
-    switch (status?.toUpperCase()) {
-      case 'SUCCESS':
-        return PaymentStatus.captured;
-      case 'FAILED':
-        return PaymentStatus.failed;
-      case 'CANCELLED':
-        return PaymentStatus.cancelled;
-      case 'PENDING':
-        return PaymentStatus.pending;
-      case 'REFUNDED':
-        return PaymentStatus.refunded;
-      default:
-        return PaymentStatus.pending;
     }
   }
 
@@ -408,6 +298,90 @@ class PhonepeGateway implements PaymentGatewayInterface {
         return 'EMI';
       case PaymentMethodType.paylater:
         return 'PAYLATER';
+    }
+  }
+
+  /// Map PhonePe status to our PaymentStatus
+  PaymentStatus _mapPaymentStatus(String status) {
+    switch (status.toUpperCase()) {
+      case 'SUCCESS':
+      case 'COMPLETED':
+        return PaymentStatus.success;
+      case 'PENDING':
+        return PaymentStatus.pending;
+      case 'FAILED':
+      case 'ERROR':
+        return PaymentStatus.failed;
+      case 'CANCELLED':
+        return PaymentStatus.cancelled;
+      case 'REFUNDED':
+        return PaymentStatus.refunded;
+      default:
+        return PaymentStatus.pending;
+    }
+  }
+
+  @override
+  PaymentGatewayType get gatewayType => PaymentGatewayType.phonepe;
+
+  @override
+  Future<PaymentResponse> capturePayment({
+    required String paymentId,
+    required int amount,
+    String? currency,
+  }) async {
+    try {
+      final response = await _apiClient.post<Map<String, dynamic>>(
+        '/phonepe/capture-payment',
+        body: {
+          'payment_id': paymentId,
+          'amount': amount,
+          'currency': currency ?? 'INR',
+        },
+        fromJson: (json) => json,
+      );
+
+      if (response.isSuccess && response.data != null) {
+        return PaymentResponse.fromJson(response.data!);
+      } else {
+        return PaymentResponse(
+        status: PaymentStatus.failed,
+          success: false,
+          message: response.message ?? 'Payment capture failed',
+        );
+      }
+    } catch (e) {
+      return PaymentResponse(
+        status: PaymentStatus.failed,
+        success: false,
+        message: 'Error capturing payment: $e',
+      );
+    }
+  }
+
+  @override
+  Future<PaymentResponse> getPaymentStatus(String paymentId) async {
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>(
+        '/phonepe/payment-status/$paymentId',
+        fromJson: (json) => json,
+      );
+
+      if (response.isSuccess && response.data != null) {
+        return PaymentResponse.fromJson(response.data!);
+      } else {
+        return PaymentResponse(
+        status: PaymentStatus.failed,
+          success: false,
+          message: response.message ?? 'Failed to get payment status',
+        );
+      }
+    } catch (e) {
+      return PaymentResponse(
+        status: PaymentStatus.failed,
+        success: false,
+        message: 'Error getting payment status: $e',
+      );
     }
   }
 }

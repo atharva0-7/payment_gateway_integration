@@ -98,19 +98,10 @@ class PaymentService {
         metadata: metadata,
       );
 
-      final response = await gateway.createUpiCollectRequest(request);
-
-      if (response.success) {
-        return UpiCollectResult.success(
-          requestId: response.requestId ?? '',
-          deepLink: response.deepLink,
-          message: response.message ?? 'UPI collect request created',
-        );
-      } else {
-        return UpiCollectResult.failure(
-          error: response.message ?? 'Failed to create UPI collect request',
-        );
-      }
+      // UPI Collect is handled by UpiCollectService, not through gateway interface
+      throw UnsupportedError(
+        'UPI Collect should be handled through UpiCollectService',
+      );
     } catch (e) {
       return UpiCollectResult.failure(
         error: 'Error creating UPI collect request: $e',

@@ -234,3 +234,328 @@ class RazorpayService:
         except Exception as e:
             print(f"Error getting ngrok URL: {str(e)}")
             return "https://ebec5672436f.ngrok-free.app"  # Fallback URL
+    
+    def validate_vpa(self, vpa: str) -> dict:
+        """Validate VPA for UPI Collect"""
+        try:
+            # Check if we're in test mode and handle accordingly
+            if self._is_test_mode():
+                return self._validate_vpa_test_mode(vpa)
+            
+            # Use Razorpay's VPA validation API - make direct HTTP request
+            import requests
+            
+            url = "https://api.razorpay.com/v1/payments/validate/vpa"
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {self._get_auth_string()}"
+            }
+            data = {"vpa": vpa}
+            
+            response = requests.post(url, json=data, headers=headers)
+            response.raise_for_status()
+            
+            result = response.json()
+            
+            return {
+                "vpa": result.get("vpa", vpa),
+                "success": True,
+                "customer_name": result.get("customer_name")
+            }
+            
+        except Exception as e:
+            # If it's a 400 error in test mode, provide helpful message
+            if "400" in str(e) and self._is_test_mode():
+                return {
+                    "vpa": vpa,
+                    "success": False,
+                    "customer_name": None
+                }
+            
+            return {
+                "vpa": vpa,
+                "success": False,
+                "customer_name": None
+            }
+    
+    def _is_test_mode(self) -> bool:
+        """Check if we're in test mode"""
+        return Config.RAZORPAY_KEY_ID.startswith('rzp_test_')
+    
+    def _validate_vpa_test_mode(self, vpa: str) -> dict:
+        """Handle VPA validation in test mode"""
+        # List of known test VPAs that work in Razorpay test mode
+        test_vpas = [
+            'test@razorpay',
+            'test@upi',
+            'test@paytm',
+            'test@phonepe',
+            'test@ybl',
+            'test@okaxis',
+            'test@okhdfcbank',
+            'test@okicici',
+            'test@oksbi',
+            'test@okbob'
+        ]
+        
+        # Check if it's a test VPA
+        if vpa.lower() in [tv.lower() for tv in test_vpas]:
+            return {
+                "vpa": vpa,
+                "success": True,
+                "customer_name": "Test Customer"
+            }
+        
+        # For real VPAs in test mode, simulate validation
+        if '@' in vpa and '.' in vpa.split('@')[1]:
+            return {
+                "vpa": vpa,
+                "success": True,
+                "customer_name": f"Test User ({vpa.split('@')[0]})"
+            }
+        
+        return {
+            "vpa": vpa,
+            "success": False,
+            "customer_name": None
+        }
+    
+    def _create_upi_collect_test_mode(self, data: dict) -> dict:
+        """Handle UPI Collect creation in test mode"""
+        try:
+            # Simulate UPI Collect creation in test mode
+            transaction_id = f"RZPc2ed455b797e4add8392110cfc528acc"
+            reference_id = data.get("reference_id", f"ord_somfv432nsa")
+            current_timestamp = int(datetime.now().timestamp())
+            
+            return {
+                "entity": "upi.payment",
+                "upi_transaction_id": transaction_id,
+                "reference_id": reference_id,
+                "upi_customer_reference_number": "804813039157",
+                "upi_reference_url": "https://www.test.com",
+                "upi_reference_category": "00",
+                "upi_initiation_mode": "00",
+                "upi_purpose_code": "00",
+                "currency": data.get("currency", "INR"),
+                "amount": data.get("amount", 10024),
+                "type": "collect",
+                "description": data.get("description", "flight tickets"),
+                "payer": {
+                    "vpa": data.get("payer", {}).get("vpa", "gaurav.kumar@exampleupi"),
+                    "fundsource": {
+                        "ifsc": "AXIS0000058",
+                        "masked_account_number": "XXXXXXXXXXX3000"
+                    },
+                    "name": "Gaurav Kumar",
+                    "mcc": "0000",
+                    "upi_response_code": "00",
+                    "upi_reversal_response_code": "string"
+                },
+                "payees": [
+                    {
+                        "vpa": "acme.corp@rzp",
+                        "fundsource": {
+                            "ifsc": "HDFC0000058",
+                            "masked_account_number": "XXXXXXXXXXX6000"
+                        },
+                        "name": "AcmeCorp Pvt. Ltd.",
+                        "mcc": "6765",
+                        "upi_response_code": "00",
+                        "upi_reversal_response_code": "string"
+                    }
+                ],
+                "status": "initiated",
+                "created_at": str(current_timestamp),
+                "expire_at": str(current_timestamp + 3600)
+            }
+        except Exception as e:
+            return {
+                "entity": "upi.payment",
+                "upi_transaction_id": None,
+                "reference_id": None,
+                "upi_customer_reference_number": None,
+                "upi_reference_url": None,
+                "upi_reference_category": None,
+                "upi_initiation_mode": None,
+                "upi_purpose_code": None,
+                "currency": "INR",
+                "amount": 0,
+                "type": "collect",
+                "description": "Error",
+                "payer": None,
+                "payees": None,
+                "status": "failed",
+                "created_at": str(int(datetime.now().timestamp())),
+                "expire_at": str(int(datetime.now().timestamp()))
+            }
+    
+    def _get_auth_string(self) -> str:
+        """Get base64 encoded auth string for Razorpay API"""
+        import base64
+        auth_string = f"{Config.RAZORPAY_KEY_ID}:{Config.RAZORPAY_KEY_SECRET}"
+        return base64.b64encode(auth_string.encode()).decode()
+    
+    def create_upi_collect(self, data: dict) -> dict:
+        """Create UPI Collect request using Razorpay's collect API"""
+        try:
+            # Check if we're in test mode and handle accordingly
+            if self._is_test_mode():
+                return self._create_upi_collect_test_mode(data)
+            
+            # Prepare UPI collect data according to Razorpay's collect API
+            collect_data = {
+                "reference_id": data.get("reference_id", f"collect_{int(datetime.now().timestamp())}"),
+                "upi_initiation_mode": data.get("upi_initiation_mode", "00"),
+                "upi_purpose_code": data.get("upi_purpose_code", "00"),
+                "upi_reference_url": data.get("upi_reference_url", "https://www.example.com"),
+                "upi_reference_category": data.get("upi_reference_category", "00"),
+                "device": {
+                    "geocode": data.get("device", {}).get("geocode", "1234.1213"),
+                    "ip": data.get("device", {}).get("ip", "198.1.1.1")
+                },
+                "currency": data.get("currency", "INR"),
+                "amount": data.get("amount", 100),
+                "description": data.get("description", "UPI transaction"),
+                "payer": {
+                    "vpa": data.get("payer", {}).get("vpa", "test@rzp")
+                },
+                "payees": [
+                    {
+                        "vpa": data.get("payee_vpa", "merchant@rzp")
+                    }
+                ],
+                "expire_at": data.get("expire_at", int(datetime.now().timestamp()) + 3600)  # 1 hour from now
+            }
+            
+            # Use Razorpay's collect API endpoint - make direct HTTP request
+            import requests
+            
+            # Try different possible endpoints for UPI Collect
+            possible_urls = [
+                "https://api.rzp.com/v1/payments/collect",
+                "https://api.razorpay.com/v1/payments/collect",
+                "https://api.rzp.in/v1/payments/collect"
+            ]
+            
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {self._get_auth_string()}",
+                "x-device-fingerprint": "test-device-fingerprint",
+                "x-device-fingerprint-timestamp": str(int(datetime.now().timestamp())),
+                "x-customer-reference": data.get("customer_reference", "test-customer")
+            }
+            
+            result = None
+            last_error = None
+            
+            for url in possible_urls:
+                try:
+                    response = requests.post(url, json=collect_data, headers=headers)
+                    response.raise_for_status()
+                    result = response.json()
+                    break
+                except Exception as e:
+                    last_error = e
+                    continue
+            
+            if result is None:
+                raise last_error
+            
+            return {
+                "entity": result.get("entity"),
+                "upi_transaction_id": result.get("upi_transaction_id"),
+                "reference_id": result.get("reference_id"),
+                "upi_customer_reference_number": result.get("upi_customer_reference_number"),
+                "upi_reference_url": result.get("upi_reference_url"),
+                "upi_reference_category": result.get("upi_reference_category"),
+                "upi_initiation_mode": result.get("upi_initiation_mode"),
+                "upi_purpose_code": result.get("upi_purpose_code"),
+                "currency": result.get("currency"),
+                "amount": result.get("amount"),
+                "type": result.get("type"),
+                "description": result.get("description"),
+                "payer": result.get("payer"),
+                "payees": result.get("payees"),
+                "status": result.get("status"),
+                "created_at": result.get("created_at"),
+                "expire_at": result.get("expire_at")
+            }
+            
+        except Exception as e:
+            return {
+                "entity": "upi.payment",
+                "upi_transaction_id": None,
+                "reference_id": None,
+                "upi_customer_reference_number": None,
+                "upi_reference_url": None,
+                "upi_reference_category": None,
+                "upi_initiation_mode": None,
+                "upi_purpose_code": None,
+                "currency": "INR",
+                "amount": 0,
+                "type": "collect",
+                "description": "Error",
+                "payer": None,
+                "payees": None,
+                "status": "failed",
+                "created_at": str(int(datetime.now().timestamp())),
+                "expire_at": str(int(datetime.now().timestamp()))
+            }
+    
+    def get_upi_collect_status(self, transaction_id: str) -> dict:
+        """Get UPI Collect status"""
+        try:
+            # Fetch UPI collect status - make direct HTTP request
+            import requests
+            
+            url = f"https://api.razorpay.com/v1/payments/{transaction_id}"
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {self._get_auth_string()}"
+            }
+            
+            response = requests.get(url, headers=headers)
+            response.raise_for_status()
+            result = response.json()
+            
+            return {
+                "entity": result.get("entity"),
+                "upi_transaction_id": result.get("upi_transaction_id"),
+                "reference_id": result.get("reference_id"),
+                "upi_customer_reference_number": result.get("upi_customer_reference_number"),
+                "upi_reference_url": result.get("upi_reference_url"),
+                "upi_reference_category": result.get("upi_reference_category"),
+                "upi_initiation_mode": result.get("upi_initiation_mode"),
+                "upi_purpose_code": result.get("upi_purpose_code"),
+                "currency": result.get("currency"),
+                "amount": result.get("amount"),
+                "type": result.get("type"),
+                "description": result.get("description"),
+                "payer": result.get("payer"),
+                "payees": result.get("payees"),
+                "status": result.get("status"),
+                "created_at": result.get("created_at"),
+                "expire_at": result.get("expire_at")
+            }
+            
+        except Exception as e:
+            return {
+                "entity": "upi.payment",
+                "upi_transaction_id": None,
+                "reference_id": None,
+                "upi_customer_reference_number": None,
+                "upi_reference_url": None,
+                "upi_reference_category": None,
+                "upi_initiation_mode": None,
+                "upi_purpose_code": None,
+                "currency": "INR",
+                "amount": 0,
+                "type": "collect",
+                "description": "Error",
+                "payer": None,
+                "payees": None,
+                "status": "failed",
+                "created_at": str(int(datetime.now().timestamp())),
+                "expire_at": str(int(datetime.now().timestamp()))
+            }

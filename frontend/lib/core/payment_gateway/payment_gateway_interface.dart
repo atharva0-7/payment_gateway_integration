@@ -6,6 +6,7 @@ enum PaymentMethodType { upi, netbanking, card, wallet, emi, paylater }
 
 /// Payment status
 enum PaymentStatus {
+  success,
   created,
   authorized,
   captured,
@@ -18,18 +19,22 @@ enum PaymentStatus {
 /// Payment gateway configuration
 class PaymentGatewayConfig {
   final String gatewayId;
+  final PaymentGatewayType gatewayType;
   final String name;
   final String description;
   final String logoUrl;
+  final String primaryColor;
   final List<PaymentMethodType> supportedMethods;
   final bool isEnabled;
   final Map<String, dynamic> credentials;
 
   const PaymentGatewayConfig({
     required this.gatewayId,
+    required this.gatewayType,
     required this.name,
     required this.description,
     required this.logoUrl,
+    required this.primaryColor,
     required this.supportedMethods,
     this.isEnabled = true,
     this.credentials = const {},
@@ -84,6 +89,72 @@ class PaymentResponse {
     this.redirectUrl,
     this.deepLink,
   });
+
+  factory PaymentResponse.fromJson(Map<String, dynamic> json) {
+    return PaymentResponse(
+      success: json['success'] ?? false,
+      paymentId: json['payment_id'],
+      orderId: json['order_id'],
+      status: _parsePaymentStatus(json['status']),
+      message: json['message'],
+      data: json['data'],
+      redirectUrl: json['redirect_url'],
+      deepLink: json['deep_link'],
+    );
+  }
+
+  static PaymentStatus _parsePaymentStatus(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'success':
+        return PaymentStatus.success;
+      case 'created':
+        return PaymentStatus.created;
+      case 'authorized':
+        return PaymentStatus.authorized;
+      case 'captured':
+        return PaymentStatus.captured;
+      case 'refunded':
+        return PaymentStatus.refunded;
+      case 'failed':
+        return PaymentStatus.failed;
+      case 'cancelled':
+        return PaymentStatus.cancelled;
+      case 'pending':
+        return PaymentStatus.pending;
+      default:
+        return PaymentStatus.pending;
+    }
+  }
+}
+
+/// Order response data
+class OrderResponse {
+  final bool success;
+  final String? orderId;
+  final int? amount;
+  final String? currency;
+  final String? message;
+  final Map<String, dynamic>? data;
+
+  const OrderResponse({
+    required this.success,
+    this.orderId,
+    this.amount,
+    this.currency,
+    this.message,
+    this.data,
+  });
+
+  factory OrderResponse.fromJson(Map<String, dynamic> json) {
+    return OrderResponse(
+      success: json['success'] ?? false,
+      orderId: json['order_id'],
+      amount: json['amount'],
+      currency: json['currency'],
+      message: json['message'],
+      data: json['data'],
+    );
+  }
 }
 
 /// UPI Collect request data
@@ -161,8 +232,6 @@ abstract class PaymentGatewayInterface {
     required String signature,
   });
 
-  /// Create UPI collect request
-  Future<UpiCollectResponse> createUpiCollectRequest(UpiCollectRequest request);
 
   /// Verify UPI ID
   Future<bool> verifyUpiId(String upiId);

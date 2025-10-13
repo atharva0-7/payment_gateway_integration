@@ -199,8 +199,10 @@ class PaymentGatewayProvider extends ChangeNotifier {
         metadata: metadata,
       );
 
-      final response = await gateway.createUpiCollectRequest(request);
-      return response;
+      // UPI Collect is handled by UpiCollectService, not through gateway interface
+      throw UnsupportedError(
+        'UPI Collect should be handled through UpiCollectService',
+      );
     } catch (e) {
       _setError('Error creating UPI collect request: $e');
       return null;

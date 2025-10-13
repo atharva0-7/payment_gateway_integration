@@ -430,6 +430,73 @@ def payment_webview():
     except Exception as e:
         return jsonify({'error': f'Error creating webview: {str(e)}'}), 500
 
+@payment_bp.route('/validate-vpa', methods=['POST'])
+def validate_vpa():
+    """Validate VPA for UPI Collect"""
+    try:
+        data = request.get_json()
+        vpa = data.get('vpa')
+        
+        if not vpa:
+            return jsonify({
+                'success': False,
+                'message': 'VPA is required'
+            }), 400
+        
+        print(f"📥 Received VPA validation request: {vpa}")
+        
+        # Validate VPA with Razorpay
+        result = razorpay_service.validate_vpa(vpa)
+        print(f"✅ VPA validation result: {result}")
+        
+        return jsonify(result), 200
+        
+    except Exception as e:
+        print(f"❌ VPA validation error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'VPA validation failed: {str(e)}'
+        }), 500
+
+@payment_bp.route('/upi-collect', methods=['POST'])
+def upi_collect():
+    """Create UPI Collect request"""
+    try:
+        data = request.get_json()
+        print(f"📥 Received UPI collect request: {data}")
+        
+        # Create UPI collect request
+        result = razorpay_service.create_upi_collect(data)
+        print(f"✅ UPI collect created: {result.get('upi_transaction_id', 'N/A')}")
+        
+        return jsonify(result), 200
+        
+    except Exception as e:
+        print(f"❌ UPI collect error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'UPI collect failed: {str(e)}'
+        }), 500
+
+@payment_bp.route('/upi-collect-status/<transaction_id>', methods=['GET'])
+def upi_collect_status(transaction_id):
+    """Get UPI Collect status"""
+    try:
+        print(f"📥 Received UPI collect status request: {transaction_id}")
+        
+        # Get UPI collect status
+        result = razorpay_service.get_upi_collect_status(transaction_id)
+        print(f"✅ UPI collect status: {result.get('status', 'N/A')}")
+        
+        return jsonify(result), 200
+        
+    except Exception as e:
+        print(f"❌ UPI collect status error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Failed to get UPI collect status: {str(e)}'
+        }), 500
+
 @payment_bp.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""

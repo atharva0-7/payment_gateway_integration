@@ -6,6 +6,7 @@ import '../providers/payment_flow_provider.dart';
 import 'payment_flow_screen.dart';
 import 'payment_gateway_selection_screen.dart';
 import 'payment_result_screen.dart';
+import 'upi_collect_screen.dart';
 import '../../services/razorpay_sdk_processor.dart';
 import '../../core/payment_gateway/payment_gateway_interface.dart';
 import '../../domain/services/payment_service.dart';
@@ -364,6 +365,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // Multi-Gateway Payment Option
         _buildMultiGatewayPaymentOption(),
+        const SizedBox(height: 16),
+
+        // UPI Collect Option
+        _buildUpiCollectOption(),
         const SizedBox(height: 16),
 
         // Quick Amount Buttons
@@ -985,5 +990,126 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       paymentFlow.setProcessing(false);
     }
+  }
+
+  Widget _buildUpiCollectOption() {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: InkWell(
+        onTap: () => _navigateToUpiCollect(),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                height: 50,
+                width: 50,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  gradient: LinearGradient(
+                    colors: [Colors.purple, Colors.purple.withOpacity(0.8)],
+                  ),
+                ),
+                child: const Icon(
+                  Icons.request_page,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'UPI Collect',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Request payment from customers via UPI',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.purple.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'UPI',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.purple,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.purple.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'Collect',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.purple,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios,
+                color: AppTheme.textSecondary,
+                size: 16,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToUpiCollect() {
+    final amount =
+        int.tryParse(
+          _amountController.text.replaceAll(RegExp(r'[^\d.]'), ''),
+        ) ??
+        10000;
+    final amountInPaise = (amount * 100).round();
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder:
+            (context) => UpiCollectScreen(
+              amount: amountInPaise,
+              currency: 'INR',
+              description: 'UPI Collect Payment',
+            ),
+      ),
+    );
   }
 }

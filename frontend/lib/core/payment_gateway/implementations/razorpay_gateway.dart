@@ -1,6 +1,7 @@
 import '../payment_gateway_interface.dart';
 import '../../network/api_client.dart';
 import '../../network/endpoints.dart';
+import '../models/upi_collect_models.dart';
 
 /// Razorpay payment gateway implementation
 class RazorpayGateway implements PaymentGatewayInterface {
@@ -19,9 +20,11 @@ class RazorpayGateway implements PaymentGatewayInterface {
   Future<void> initialize() async {
     _config = const PaymentGatewayConfig(
       gatewayId: 'razorpay',
+      gatewayType: PaymentGatewayType.razorpay,
       name: 'Razorpay',
       description: 'Razorpay Payment Gateway',
       logoUrl: 'https://razorpay.com/assets/razorpay-logo.svg',
+      primaryColor: '#3395FF',
       supportedMethods: [
         PaymentMethodType.upi,
         PaymentMethodType.netbanking,
@@ -216,40 +219,6 @@ class RazorpayGateway implements PaymentGatewayInterface {
       return response.data ?? false;
     } catch (e) {
       return false;
-    }
-  }
-
-  @override
-  Future<UpiCollectResponse> createUpiCollectRequest(
-    UpiCollectRequest request,
-  ) async {
-    // Razorpay doesn't have direct UPI collect, but we can create a payment order
-    try {
-      final orderResponse = await createOrder(
-        amount: request.amount,
-        currency: request.currency,
-        description: request.description,
-        metadata: request.metadata,
-      );
-
-      if (orderResponse.success) {
-        return UpiCollectResponse(
-          success: true,
-          requestId: orderResponse.orderId,
-          message: 'UPI collect request created',
-          data: orderResponse.data,
-        );
-      } else {
-        return UpiCollectResponse(
-          success: false,
-          message: orderResponse.message,
-        );
-      }
-    } catch (e) {
-      return UpiCollectResponse(
-        success: false,
-        message: 'Error creating UPI collect request: $e',
-      );
     }
   }
 

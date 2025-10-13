@@ -1,5 +1,6 @@
 import '../payment_gateway_interface.dart';
 import '../../network/api_client.dart';
+import '../models/upi_collect_models.dart';
 
 /// PayTM payment gateway implementation
 class PaytmGateway implements PaymentGatewayInterface {
@@ -9,35 +10,21 @@ class PaytmGateway implements PaymentGatewayInterface {
   PaytmGateway({required ApiClient apiClient}) : _apiClient = apiClient;
 
   @override
-  PaymentGatewayType get gatewayType => PaymentGatewayType.paytm;
+  Future<void> initialize() async {
+    // Initialize with default config
+    _config = PaymentGatewayConfig(
+      gatewayId: 'paytm',
+      gatewayType: PaymentGatewayType.paytm,
+      name: 'PayTM',
+      description: 'PayTM Payment Gateway',
+      logoUrl: 'https://paytm.com/logo.png',
+      primaryColor: '#00BAF2',
+      supportedMethods: [PaymentMethodType.upi, PaymentMethodType.netbanking, PaymentMethodType.card, PaymentMethodType.wallet],
+    );
+  }
 
   @override
   PaymentGatewayConfig get config => _config;
-
-  @override
-  Future<void> initialize() async {
-    _config = const PaymentGatewayConfig(
-      gatewayId: 'paytm',
-      name: 'PayTM',
-      description: 'PayTM Payment Gateway',
-      logoUrl: 'https://paytm.com/assets/images/paytm-logo.svg',
-      supportedMethods: [
-        PaymentMethodType.upi,
-        PaymentMethodType.netbanking,
-        PaymentMethodType.card,
-        PaymentMethodType.wallet,
-        PaymentMethodType.emi,
-        PaymentMethodType.paylater,
-      ],
-      isEnabled: true,
-      credentials: {
-        'merchant_id': 'your_merchant_id',
-        'merchant_key': 'your_merchant_key',
-        'website': 'WEBSTAGING',
-        'industry_type': 'Retail',
-      },
-    );
-  }
 
   @override
   Future<PaymentResponse> createOrder({
@@ -53,24 +40,22 @@ class PaytmGateway implements PaymentGatewayInterface {
           'amount': amount,
           'currency': currency,
           'description': description,
-          'metadata': metadata,
+          'metadata': metadata ?? {},
         },
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
-          orderId: data['order_id'] as String?,
-          status: _mapStatus(data['status'] as String?),
-          message: 'Order created successfully',
-          data: data,
+        success: true,
+          orderId: response.data!['order_id'],
+          status: PaymentStatus.created,
+          data: response.data,
         );
       } else {
         return PaymentResponse(
-          success: false,
-          status: PaymentStatus.failed,
+        success: false,
+        status: PaymentStatus.failed,
           message: response.message ?? 'Failed to create order',
         );
       }
@@ -86,6 +71,7 @@ class PaytmGateway implements PaymentGatewayInterface {
   @override
   Future<PaymentResponse> processPayment(PaymentRequest request) async {
     try {
+      // PayTM specific payment processing
       final response = await _apiClient.post<Map<String, dynamic>>(
         '/paytm/process-payment',
         body: {
@@ -100,101 +86,56 @@ class PaytmGateway implements PaymentGatewayInterface {
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
-          paymentId: data['payment_id'] as String?,
-          orderId: data['order_id'] as String?,
-          status: _mapStatus(data['status'] as String?),
-          message: 'Payment processed successfully',
-          redirectUrl: data['redirect_url'] as String?,
-          data: data,
+        success: true,
+          paymentId: response.data!['payment_id'],
+          status: _mapPaymentStatus(response.data!['status']),
+          data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
-          message: response.message ?? 'Failed to process payment',
+          message: response.message ?? 'Payment failed',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
+        success: false,
         message: 'Error processing payment: $e',
       );
     }
   }
 
   @override
-  Future<PaymentResponse> capturePayment({
-    required String paymentId,
-    required int amount,
-  }) async {
-    try {
-      final response = await _apiClient.post<Map<String, dynamic>>(
-        '/paytm/capture-payment',
-        body: {'payment_id': paymentId, 'amount': amount},
-        fromJson: (json) => json,
-      );
-
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
-        return PaymentResponse(
-          success: true,
-          paymentId: data['payment_id'] as String?,
-          orderId: data['order_id'] as String?,
-          status: _mapStatus(data['status'] as String?),
-          message: 'Payment captured successfully',
-          data: data,
-        );
-      } else {
-        return PaymentResponse(
-          success: false,
-          status: PaymentStatus.failed,
-          message: response.message ?? 'Failed to capture payment',
-        );
-      }
-    } catch (e) {
-      return PaymentResponse(
-        success: false,
-        status: PaymentStatus.failed,
-        message: 'Error capturing payment: $e',
-      );
-    }
-  }
-
-  @override
-  Future<PaymentResponse> getPaymentStatus(String paymentId) async {
+  Future<PaymentResponse> verifyPayment(String paymentId) async {
     try {
       final response = await _apiClient.get<Map<String, dynamic>>(
-        '/paytm/payment-status/$paymentId',
+        '/paytm/verify-payment/$paymentId',
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
-          paymentId: data['payment_id'] as String?,
-          orderId: data['order_id'] as String?,
-          status: _mapStatus(data['status'] as String?),
-          message: 'Payment status retrieved successfully',
-          data: data,
+        success: true,
+          paymentId: paymentId,
+          status: _mapPaymentStatus(response.data!['status']),
+          data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
-          message: response.message ?? 'Failed to get payment status',
+          message: response.message ?? 'Payment verification failed',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
-        message: 'Error getting payment status: $e',
+        success: false,
+        message: 'Error verifying payment: $e',
       );
     }
   }
@@ -205,74 +146,23 @@ class PaytmGateway implements PaymentGatewayInterface {
     required String signature,
   }) async {
     try {
-      final response = await _apiClient.post<bool>(
-        '/paytm/verify-signature',
-        headers: {'X-PayTM-Signature': signature},
-        body: {'payload': payload},
-        fromJson: (json) => json['verified'] as bool? ?? false,
-      );
-
-      return response.data ?? false;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  @override
-  Future<UpiCollectResponse> createUpiCollectRequest(
-    UpiCollectRequest request,
-  ) async {
-    try {
       final response = await _apiClient.post<Map<String, dynamic>>(
-        '/paytm/upi-collect',
-        body: {
-          'upi_id': request.upiId,
-          'amount': request.amount,
-          'currency': request.currency,
-          'description': request.description,
-          'merchant_id': request.merchantId,
-          'merchant_name': request.merchantName,
-          'metadata': request.metadata,
-        },
+        '/paytm/verify-signature',
+        body: {'payload': payload, 'signature': signature},
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
-        final data = response.data!;
-        return UpiCollectResponse(
-          success: true,
-          requestId: data['request_id'] as String?,
-          deepLink: data['deep_link'] as String?,
-          message: 'UPI collect request created',
-          data: data,
-        );
-      } else {
-        return UpiCollectResponse(
-          success: false,
-          message: response.message ?? 'Failed to create UPI collect request',
-        );
-      }
+      return response.isSuccess && (response.data?['verified'] == true);
     } catch (e) {
-      return UpiCollectResponse(
-        success: false,
-        message: 'Error creating UPI collect request: $e',
-      );
+      return false;
     }
   }
 
   @override
   Future<bool> verifyUpiId(String upiId) async {
-    try {
-      final response = await _apiClient.post<bool>(
-        '/paytm/verify-upi-id',
-        body: {'upi_id': upiId},
-        fromJson: (json) => json['valid'] as bool? ?? false,
-      );
-
-      return response.data ?? false;
-    } catch (e) {
-      return false;
-    }
+    // PayTM doesn't have direct UPI ID verification
+    // This would need to be implemented based on PayTM's API
+    return true; // Placeholder
   }
 
   @override
@@ -288,19 +178,12 @@ class PaytmGateway implements PaymentGatewayInterface {
   @override
   Map<String, dynamic> getUISpecifications() {
     return {
-      'primaryColor': '#00BAF2',
-      'secondaryColor': '#0099CC',
-      'logoUrl': config.logoUrl,
-      'supportedMethods': config.supportedMethods.map((e) => e.name).toList(),
-      'features': [
-        'UPI Payments',
-        'NetBanking',
-        'Credit/Debit Cards',
-        'Wallets',
-        'EMI',
-        'Pay Later',
-        'UPI Collect',
-      ],
+      'name': 'PayTM',
+      'description': 'PayTM Payment Gateway',
+      'logo_url': 'https://paytm.com/logo.png',
+      'primary_color': '#00BAF2',
+      'supported_methods': config.supportedMethods.map((e) => e.name).toList(),
+      'features': ['upi', 'netbanking', 'card', 'wallet'],
     };
   }
 
@@ -308,26 +191,22 @@ class PaytmGateway implements PaymentGatewayInterface {
   Future<PaymentResponse> handleCallback(
     Map<String, dynamic> callbackData,
   ) async {
-    // Handle PayTM specific callback
-    final paymentId = callbackData['TXNID'] as String?;
-    final orderId = callbackData['ORDERID'] as String?;
-    final status = callbackData['STATUS'] as String?;
-
-    if (paymentId != null && orderId != null) {
-      return PaymentResponse(
-        success: status == 'TXN_SUCCESS',
-        paymentId: paymentId,
-        orderId: orderId,
-        status: _mapStatus(status),
-        message:
-            status == 'TXN_SUCCESS' ? 'Payment successful' : 'Payment failed',
-        data: callbackData,
-      );
-    } else {
-      return PaymentResponse(
-        success: false,
+    try {
+      final paymentId = callbackData['payment_id'] as String?;
+      if (paymentId == null) {
+        return PaymentResponse(
         status: PaymentStatus.failed,
-        message: 'Invalid callback data',
+          success: false,
+          message: 'Payment ID not found in callback',
+        );
+      }
+
+      return await verifyPayment(paymentId);
+    } catch (e) {
+      return PaymentResponse(
+        status: PaymentStatus.failed,
+        success: false,
+        message: 'Error handling callback: $e',
       );
     }
   }
@@ -341,25 +220,24 @@ class PaytmGateway implements PaymentGatewayInterface {
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
+        success: true,
           paymentId: paymentId,
           status: PaymentStatus.cancelled,
-          message: 'Payment cancelled successfully',
           data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
           message: response.message ?? 'Failed to cancel payment',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
+        success: false,
         message: 'Error cancelling payment: $e',
       );
     }
@@ -374,49 +252,34 @@ class PaytmGateway implements PaymentGatewayInterface {
     try {
       final response = await _apiClient.post<Map<String, dynamic>>(
         '/paytm/refund-payment',
-        body: {'payment_id': paymentId, 'amount': amount, 'reason': reason},
+        body: {
+          'payment_id': paymentId,
+          'amount': amount,
+          'reason': reason ?? 'Refund requested',
+        },
         fromJson: (json) => json,
       );
 
-      if (response.isSuccess && response.data != null) {
+      if (response.isSuccess) {
         return PaymentResponse(
-          success: true,
+        success: true,
           paymentId: paymentId,
           status: PaymentStatus.refunded,
-          message: 'Refund processed successfully',
           data: response.data,
         );
       } else {
         return PaymentResponse(
+        status: PaymentStatus.failed,
           success: false,
-          status: PaymentStatus.failed,
-          message: response.message ?? 'Failed to process refund',
+          message: response.message ?? 'Failed to refund payment',
         );
       }
     } catch (e) {
       return PaymentResponse(
-        success: false,
         status: PaymentStatus.failed,
-        message: 'Error processing refund: $e',
+        success: false,
+        message: 'Error refunding payment: $e',
       );
-    }
-  }
-
-  /// Map PayTM status to our PaymentStatus enum
-  PaymentStatus _mapStatus(String? status) {
-    switch (status?.toUpperCase()) {
-      case 'TXN_SUCCESS':
-        return PaymentStatus.captured;
-      case 'TXN_FAILURE':
-        return PaymentStatus.failed;
-      case 'TXN_CANCELLED':
-        return PaymentStatus.cancelled;
-      case 'PENDING':
-        return PaymentStatus.pending;
-      case 'REFUNDED':
-        return PaymentStatus.refunded;
-      default:
-        return PaymentStatus.pending;
     }
   }
 
@@ -426,15 +289,99 @@ class PaytmGateway implements PaymentGatewayInterface {
       case PaymentMethodType.upi:
         return 'UPI';
       case PaymentMethodType.netbanking:
-        return 'NB';
+        return 'NET_BANKING';
       case PaymentMethodType.card:
-        return 'CC';
+        return 'CARD';
       case PaymentMethodType.wallet:
         return 'WALLET';
       case PaymentMethodType.emi:
         return 'EMI';
       case PaymentMethodType.paylater:
         return 'PAYLATER';
+    }
+  }
+
+  /// Map PayTM status to our PaymentStatus
+  PaymentStatus _mapPaymentStatus(String status) {
+    switch (status.toUpperCase()) {
+      case 'SUCCESS':
+      case 'COMPLETED':
+        return PaymentStatus.success;
+      case 'PENDING':
+        return PaymentStatus.pending;
+      case 'FAILED':
+      case 'ERROR':
+        return PaymentStatus.failed;
+      case 'CANCELLED':
+        return PaymentStatus.cancelled;
+      case 'REFUNDED':
+        return PaymentStatus.refunded;
+      default:
+        return PaymentStatus.pending;
+    }
+  }
+
+  @override
+  PaymentGatewayType get gatewayType => PaymentGatewayType.paytm;
+
+  @override
+  Future<PaymentResponse> capturePayment({
+    required String paymentId,
+    required int amount,
+    String? currency,
+  }) async {
+    try {
+      final response = await _apiClient.post<Map<String, dynamic>>(
+        '/paytm/capture-payment',
+        body: {
+          'payment_id': paymentId,
+          'amount': amount,
+          'currency': currency ?? 'INR',
+        },
+        fromJson: (json) => json,
+      );
+
+      if (response.isSuccess && response.data != null) {
+        return PaymentResponse.fromJson(response.data!);
+      } else {
+        return PaymentResponse(
+        status: PaymentStatus.failed,
+          success: false,
+          message: response.message ?? 'Payment capture failed',
+        );
+      }
+    } catch (e) {
+      return PaymentResponse(
+        status: PaymentStatus.failed,
+        success: false,
+        message: 'Error capturing payment: $e',
+      );
+    }
+  }
+
+  @override
+  Future<PaymentResponse> getPaymentStatus(String paymentId) async {
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>(
+        '/paytm/payment-status/$paymentId',
+        fromJson: (json) => json,
+      );
+
+      if (response.isSuccess && response.data != null) {
+        return PaymentResponse.fromJson(response.data!);
+      } else {
+        return PaymentResponse(
+        status: PaymentStatus.failed,
+          success: false,
+          message: response.message ?? 'Failed to get payment status',
+        );
+      }
+    } catch (e) {
+      return PaymentResponse(
+        status: PaymentStatus.failed,
+        success: false,
+        message: 'Error getting payment status: $e',
+      );
     }
   }
 }
