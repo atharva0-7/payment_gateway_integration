@@ -17,24 +17,20 @@ class RazorpaySdkProcessor {
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) {
     print('Payment Success: ${response.paymentId}');
-    if (_onPaymentSuccess != null) {
-      _onPaymentSuccess!(
-        PaymentResult(
-          success: true,
-          paymentId: response.paymentId ?? '',
-          orderId: response.orderId ?? '',
-          signature: response.signature ?? '',
-          message: 'Payment successful',
-        ),
-      );
-    }
+    _onPaymentSuccess?.call(
+      PaymentResult(
+        success: true,
+        paymentId: response.paymentId ?? '',
+        orderId: response.orderId ?? '',
+        signature: response.signature ?? '',
+        message: 'Payment successful',
+      ),
+    );
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
     print('Payment Error: ${response.code} - ${response.message}');
-    if (_onPaymentError != null) {
-      _onPaymentError!(response);
-    }
+    _onPaymentError?.call(response);
   }
 
   void _handleExternalWallet(ExternalWalletResponse response) {
@@ -47,10 +43,10 @@ class RazorpaySdkProcessor {
     required String currency,
     required String description,
     required Map<String, dynamic> prefill,
-    Function(PaymentResult)? onSuccess,
-    Function(PaymentFailureResponse)? onError,
     bool useWebView = false,
     BuildContext? context,
+    Function(PaymentResult)? onSuccess,
+    Function(PaymentFailureResponse)? onError,
   }) async {
     _onPaymentSuccess = onSuccess;
     _onPaymentError = onError;
@@ -73,22 +69,19 @@ class RazorpaySdkProcessor {
         var options = {
           'key': 'rzp_test_RKwdA9DaWfsEjQ',
           'amount': amount,
-          'currency': currency,
-          'name': 'Test App',
+          'name': 'Payment Gateway Integration',
           'description': description,
-          'order_id': orderId,
           'prefill': prefill,
-          'theme': {'color': '#2196F3'},
+          'external': {
+            'wallets': ['paytm'],
+          },
         };
-
         _razorpay.open(options);
       }
     } catch (e) {
-      print('Error opening Razorpay: $e');
+      print('Error processing payment: $e');
       if (onError != null) {
-        onError!(
-          PaymentFailureResponse(0, 'Failed to open payment gateway: $e', null),
-        );
+        onError(PaymentFailureResponse(0, e.toString(), null));
       }
     }
   }
@@ -115,7 +108,6 @@ class RazorpaySdkProcessor {
     print('🌐 Creating WebView payment URL: $paymentUrl');
     print('🌐 Order ID: $orderId, Amount: $amount, Currency: $currency');
 
-    // Navigate to webview screen
     await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
         builder:
@@ -124,7 +116,7 @@ class RazorpaySdkProcessor {
               orderId: orderId,
               onSuccess: (paymentId, orderId, signature) {
                 if (onSuccess != null) {
-                  onSuccess!(
+                  onSuccess(
                     PaymentResult(
                       success: true,
                       paymentId: paymentId,
@@ -137,7 +129,7 @@ class RazorpaySdkProcessor {
               },
               onError: (error) {
                 if (onError != null) {
-                  onError!(PaymentFailureResponse(0, error, null));
+                  onError(PaymentFailureResponse(0, error, null));
                 }
               },
             ),
@@ -185,4 +177,3 @@ class RazorpaySdkProcessor {
     _razorpay.clear();
   }
 }
-

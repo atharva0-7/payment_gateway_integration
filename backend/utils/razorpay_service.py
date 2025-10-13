@@ -30,11 +30,8 @@ class RazorpayService:
     def create_payment(self, payment_request: PaymentRequest) -> PaymentResponse:
         """Create payment using Razorpay API"""
         try:
-            # For UPI - create direct payment with UPI method
-            if payment_request.method == "upi":
-                return self._create_upi_payment(payment_request)
-            elif payment_request.method in ["netbanking", "wallet"]:
-                # For Net Banking and Wallet - use Razorpay's hosted checkout
+            # For UPI, Net Banking, and Wallet - use Razorpay's hosted checkout
+            if payment_request.method in ["upi", "netbanking", "wallet"]:
                 return self._create_hosted_payment(payment_request)
             else:
                 # For cards - use direct API (if you have PCI compliance)
@@ -135,7 +132,7 @@ class RazorpayService:
                 }
             
             # Create payment
-            payment = self.client.payment.create(payment_data)
+            payment = self.client.payment.createPaymentJson(payment_data)
             
             # Store payment status
             payment_status = PaymentStatus(
@@ -167,52 +164,6 @@ class RazorpayService:
                 message=f"Failed to create direct payment: {str(e)}"
             )
     
-    def _create_upi_payment(self, payment_request: PaymentRequest) -> PaymentResponse:
-        """Create UPI payment for direct UPI deep links"""
-        try:
-            # Create payment with UPI method
-            payment_data = {
-                "amount": payment_request.amount,
-                "currency": payment_request.currency,
-                "order_id": payment_request.order_id,
-                "method": "upi",
-                "upi": {
-                    "vpa": payment_request.upi_id
-                }
-            }
-            
-            # Create payment
-            payment = self.client.payment.create(payment_data)
-            
-            # Store payment status
-            payment_status = PaymentStatus(
-                payment_id=payment["id"],
-                order_id=payment_request.order_id,
-                status=payment["status"],
-                amount=payment_request.amount,
-                currency=payment_request.currency,
-                method=payment_request.method,
-                created_at=datetime.now()
-            )
-            
-            # Store in memory
-            from models.payment_models import payment_statuses
-            payment_statuses[payment["id"]] = payment_status
-            
-            return PaymentResponse(
-                success=True,
-                payment_id=payment["id"],
-                order_id=payment_request.order_id,
-                status=payment["status"],
-                message="UPI payment created successfully",
-                data=payment
-            )
-            
-        except Exception as e:
-            return PaymentResponse(
-                success=False,
-                message=f"Failed to create UPI payment: {str(e)}"
-            )
     
     def capture_payment(self, payment_id: str, amount: int) -> PaymentResponse:
         """Capture payment"""

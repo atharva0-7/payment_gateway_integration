@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/payment_provider.dart';
+import '../providers/payment_gateway_provider.dart';
+import '../providers/payment_flow_provider.dart';
 import 'payment_flow_screen.dart';
+import 'payment_gateway_selection_screen.dart';
+import 'payment_result_screen.dart';
 import '../../services/razorpay_sdk_processor.dart';
+import '../../core/payment_gateway/payment_gateway_interface.dart';
+import '../../domain/services/payment_service.dart';
 import '../../theme/app_theme.dart';
+import '../../di/injection_container.dart' as di;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -16,12 +23,18 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _useCustomUI = true;
   bool _useWebView = false;
   final TextEditingController _amountController = TextEditingController();
-  int _customAmount = 10000; // Default ₹100.00
+  late PaymentService _paymentService;
 
   @override
   void initState() {
     super.initState();
+    _paymentService = di.sl<PaymentService>();
     _amountController.text = '100.00'; // Initialize with default value
+
+    // Initialize payment gateways
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<PaymentGatewayProvider>().initializeGateways();
+    });
   }
 
   @override
@@ -67,15 +80,15 @@ class _HomeScreenState extends State<HomeScreen> {
               //       ),
               //     ),
               //     const SizedBox(width: 20),
-            child:      const Text(
-                    'Payment Gateway',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                // ],
+              child: const Text(
+                'Payment Gateway',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+              // ],
               // ),
             ),
           ),
@@ -349,6 +362,10 @@ class _HomeScreenState extends State<HomeScreen> {
         _buildCustomAmountInput(),
         const SizedBox(height: 16),
 
+        // Multi-Gateway Payment Option
+        _buildMultiGatewayPaymentOption(),
+        const SizedBox(height: 16),
+
         // Quick Amount Buttons
         Text(
           'Quick Amounts',
@@ -494,37 +511,65 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     onChanged: (value) {
                       final amount = double.tryParse(value) ?? 0;
-                      setState(() {
-                        _customAmount = (amount * 100).round();
-                      });
+                      context.read<PaymentFlowProvider>().setAmountFromRupees(
+                        amount,
+                      );
                     },
                   ),
                 ),
                 const SizedBox(width: 12),
-                ElevatedButton(
-                  onPressed:
-                      _customAmount > 0
-                          ? () => _startPayment(_customAmount, 'Custom Payment')
-                          : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 16,
-                    ),
-                  ),
-                  child: const Text('Pay'),
+                Consumer<PaymentFlowProvider>(
+                  builder: (context, paymentFlow, child) {
+                    return ElevatedButton(
+                      onPressed:
+                          paymentFlow.amount > 0
+                              ? () => _startPayment(
+                                paymentFlow.amount,
+                                'Custom Payment',
+                              )
+                              : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 16,
+                        ),
+                      ),
+                      child: const Text('Pay'),
+                    );
+                  },
                 ),
               ],
             ),
-            if (_customAmount > 0) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Amount: ₹${(_customAmount / 100).toStringAsFixed(2)}',
-                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-              ),
-            ],
+            Consumer<PaymentFlowProvider>(
+              builder: (context, paymentFlow, child) {
+                return Column(
+                  children: [
+                    if (paymentFlow.amount > 0) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Amount: ${paymentFlow.formattedAmount}',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                    if (paymentFlow.error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        paymentFlow.error!,
+                        style: TextStyle(
+                          color: AppTheme.errorColor,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -636,6 +681,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  //TODO: PUT IN PROVIDER
   Future<void> _navigateToRazorpaySDK(int amount, String title) async {
     // Navigate to Razorpay SDK flow
     print('🌐 Starting Razorpay SDK payment - WebView: $_useWebView');
@@ -718,6 +764,226 @@ class _HomeScreenState extends State<HomeScreen> {
           backgroundColor: AppTheme.errorColor,
         ),
       );
+    }
+  }
+
+  Widget _buildMultiGatewayPaymentOption() {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: InkWell(
+        onTap: () => _showGatewaySelection(),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                height: 50,
+                width: 50,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  gradient: LinearGradient(
+                    colors: [
+                      AppTheme.primaryColor,
+                      AppTheme.primaryColor.withOpacity(0.8),
+                    ],
+                  ),
+                ),
+                child: const Icon(Icons.payment, color: Colors.white, size: 24),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Multi-Gateway Payment',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Choose from Razorpay, PhonePe, PayU, PayTM',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'UPI',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: AppTheme.primaryColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'Cards',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: AppTheme.primaryColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'NetBanking',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: AppTheme.primaryColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios,
+                color: AppTheme.textTertiary,
+                size: 16,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showGatewaySelection() {
+    final paymentFlow = context.read<PaymentFlowProvider>();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder:
+            (context) => PaymentGatewaySelectionScreen(
+              amount: paymentFlow.amount,
+              currency: paymentFlow.currency,
+              description: paymentFlow.description,
+              onGatewaySelected: (gatewayType) {
+                _processPaymentWithGateway(
+                  gatewayType,
+                  paymentFlow.amount,
+                  paymentFlow.description,
+                );
+              },
+            ),
+      ),
+    );
+  }
+
+  Future<void> _processPaymentWithGateway(
+    PaymentGatewayType gatewayType,
+    int amount,
+    String description,
+  ) async {
+    final paymentFlow = context.read<PaymentFlowProvider>();
+
+    // Set loading state
+    paymentFlow.setProcessing(true);
+    paymentFlow.clearError();
+
+    try {
+      // Use the PaymentService for business logic
+      final result = await _paymentService.processPayment(
+        gatewayType: gatewayType,
+        amount: amount,
+        currency: 'INR',
+        description: description,
+        method: PaymentMethodType.upi, // Default to UPI for now
+        customer: {
+          'name': 'Demo User',
+          'email': 'demo@example.com',
+          'phone': '+919876543210',
+        },
+      );
+
+      if (result.success) {
+        // Set the current payment in the flow provider
+        paymentFlow.setCurrentPayment(result.toPaymentEntity());
+
+        // Navigate to success screen
+        if (mounted) {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder:
+                  (context) => PaymentResultScreen(
+                    payment: result.toPaymentEntity(),
+                    onRetry: () {
+                      // Handle retry logic
+                      _processPaymentWithGateway(
+                        gatewayType,
+                        amount,
+                        description,
+                      );
+                    },
+                    onFinish: () {
+                      Navigator.of(context).pop();
+                      paymentFlow.setCurrentPayment(null);
+                    },
+                  ),
+            ),
+          );
+        }
+      } else {
+        paymentFlow.setError(result.error ?? 'Payment failed');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result.error ?? 'Payment failed'),
+              backgroundColor: AppTheme.errorColor,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      paymentFlow.setError('Error processing payment: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error processing payment: $e'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+      }
+    } finally {
+      paymentFlow.setProcessing(false);
     }
   }
 }
