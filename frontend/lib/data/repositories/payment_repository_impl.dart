@@ -1,7 +1,7 @@
 import 'dart:async';
 import '../../domain/entities/payment_entity.dart';
 import '../../domain/repositories/payment_repository.dart';
-import '../datasources/payment_remote_datasource.dart';
+import '../datasources/payment_remote_datasource_v2.dart';
 import '../datasources/payment_local_datasource.dart';
 
 class PaymentRepositoryImpl implements PaymentRepository {
