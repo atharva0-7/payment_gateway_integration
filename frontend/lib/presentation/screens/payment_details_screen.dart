@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../domain/entities/payment_entity.dart';
 import '../../config/merchant_config.dart';
 import '../../theme/app_theme.dart';
+import '../../services/bank_service.dart';
+import '../../di/injection_container.dart' as di;
 
 class PaymentDetailsScreen extends StatefulWidget {
   final PaymentMethodEntity paymentMethod;
@@ -29,12 +31,23 @@ class _PaymentDetailsScreenState extends State<PaymentDetailsScreen> {
   final _cvvController = TextEditingController();
   final _bankCodeController = TextEditingController();
 
+  // Bank selection state
+  List<Map<String, String>> _supportedBanks = [];
+  bool _isLoadingBanks = false;
+  String? _selectedBankCode;
+  String? _selectedBankName;
+
   @override
   void initState() {
     super.initState();
     _nameController.text = 'Demo User';
     _emailController.text = 'demo@example.com';
     _phoneController.text = '+919876543210';
+
+    // Load banks if NetBanking is selected
+    if (widget.paymentMethod.type == 'netbanking') {
+      _loadBanks();
+    }
   }
 
   @override
@@ -273,10 +286,106 @@ class _PaymentDetailsScreenState extends State<PaymentDetailsScreen> {
   }
 
   Widget _buildNetBankingFields() {
-    return _buildTextField(
-      controller: _bankCodeController,
-      label: 'Bank Code',
-      validator: (value) => value?.isEmpty == true ? 'Enter bank code' : null,
+    if (_isLoadingBanks) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32.0),
+          child: Column(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Loading banks...'),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_supportedBanks.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.red[50],
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.red[200]!),
+        ),
+        child: Column(
+          children: [
+            Icon(Icons.error, color: Colors.red[700]),
+            const SizedBox(height: 8),
+            Text(
+              'Failed to load banks. Please try again.',
+              style: TextStyle(color: Colors.red[700]),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton(onPressed: _loadBanks, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        // Bank selection dropdown
+        DropdownButtonFormField<String>(
+          value: _selectedBankCode,
+          decoration: const InputDecoration(
+            labelText: 'Select Bank',
+            border: OutlineInputBorder(),
+          ),
+          isExpanded: true,
+          items:
+              _supportedBanks.map((bank) {
+                return DropdownMenuItem<String>(
+                  value: bank['code'],
+                  child: Text(
+                    '${bank['name']} (${bank['code']})',
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                );
+              }).toList(),
+          onChanged: (value) {
+            setState(() {
+              _selectedBankCode = value;
+              _selectedBankName =
+                  _supportedBanks.firstWhere(
+                    (bank) => bank['code'] == value,
+                  )['name'];
+              _bankCodeController.text = value ?? '';
+            });
+          },
+          validator: (value) => value == null ? 'Please select a bank' : null,
+        ),
+        const SizedBox(height: 16),
+
+        // Selected bank info
+        if (_selectedBankCode != null)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.blue[50],
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.blue[200]!),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.blue[700], size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Selected: $_selectedBankName',
+                    style: TextStyle(
+                      color: Colors.blue[700],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
@@ -285,6 +394,38 @@ class _PaymentDetailsScreenState extends State<PaymentDetailsScreen> {
       'Wallet payment details will be collected during payment processing.',
       style: TextStyle(color: Colors.grey),
     );
+  }
+
+  Future<void> _loadBanks() async {
+    setState(() {
+      _isLoadingBanks = true;
+    });
+
+    try {
+      final bankService = di.sl<BankService>();
+      final response = await bankService.getSupportedBanks();
+
+      if (response['success'] == true && response['banks'] != null) {
+        final banks = response['banks'] as Map<String, dynamic>;
+        final bankList =
+            banks.entries.map((entry) {
+              return {'code': entry.key, 'name': entry.value.toString()};
+            }).toList();
+
+        setState(() {
+          _supportedBanks = bankList;
+          _isLoadingBanks = false;
+        });
+      } else {
+        throw Exception(response['message'] ?? 'Failed to load banks');
+      }
+    } catch (e) {
+      print('Error loading banks: $e');
+      setState(() {
+        _supportedBanks = [];
+        _isLoadingBanks = false;
+      });
+    }
   }
 
   void _submitDetails() {

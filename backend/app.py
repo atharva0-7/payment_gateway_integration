@@ -23,7 +23,11 @@ def create_app():
                 'capture_payment': 'POST /api/capture-payment',
                 'payment_status': 'GET /api/payment-status/<payment_id>',
                 'webhook': 'POST /api/webhook',
-                'health': 'GET /api/health'
+                'health': 'GET /api/health',
+                'validate_vpa': 'POST /api/validate-vpa',
+                'upi_collect': 'POST /api/upi-collect',
+                'upi_collect_status': 'GET /api/upi-collect-status/<transaction_id>',
+                'supported_banks': 'GET /api/supported-banks'
             }
         }
     
@@ -40,6 +44,10 @@ if __name__ == '__main__':
     print("   GET  /api/payment-status/<payment_id>")
     print("   POST /api/webhook")
     print("   GET  /api/health")
+    print("   POST /api/validate-vpa")
+    print("   POST /api/upi-collect")
+    print("   GET  /api/upi-collect-status/<transaction_id>")
+    print("   GET  /api/supported-banks")
     print("=" * 50)
     
     app.run(

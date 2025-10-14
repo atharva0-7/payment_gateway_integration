@@ -922,7 +922,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // Set loading state
     paymentFlow.setProcessing(true);
-    paymentFlow.clearError();
+
+    // Clear error after the current build cycle
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      paymentFlow.clearError();
+    });
 
     try {
       // Use the PaymentService for business logic

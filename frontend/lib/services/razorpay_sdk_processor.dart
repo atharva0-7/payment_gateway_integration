@@ -16,7 +16,11 @@ class RazorpaySdkProcessor {
   }
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) {
-    print('Payment Success: ${response.paymentId}');
+    print('🎉 Payment Success: ${response.paymentId}');
+    print('🎉 Order ID: ${response.orderId}');
+    print('🎉 Signature: ${response.signature}');
+    print('🎉 Callback available: ${_onPaymentSuccess != null}');
+
     _onPaymentSuccess?.call(
       PaymentResult(
         success: true,
@@ -29,7 +33,8 @@ class RazorpaySdkProcessor {
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
-    print('Payment Error: ${response.code} - ${response.message}');
+    print('❌ Payment Error: ${response.code} - ${response.message}');
+    print('❌ Callback available: ${_onPaymentError != null}');
     _onPaymentError?.call(response);
   }
 
@@ -45,9 +50,18 @@ class RazorpaySdkProcessor {
     required Map<String, dynamic> prefill,
     bool useWebView = false,
     BuildContext? context,
+    String? bankCode,
     Function(PaymentResult)? onSuccess,
     Function(PaymentFailureResponse)? onError,
   }) async {
+    print('🚀 Processing payment with orderId: $orderId');
+    print('🚀 Amount: $amount, Currency: $currency');
+    print('🚀 Use WebView: $useWebView');
+    print('🚀 Bank Code: $bankCode');
+    print(
+      '🚀 Callbacks - Success: ${onSuccess != null}, Error: ${onError != null}',
+    );
+
     _onPaymentSuccess = onSuccess;
     _onPaymentError = onError;
 
@@ -76,10 +90,25 @@ class RazorpaySdkProcessor {
             'wallets': ['paytm'],
           },
         };
+
+        // Add bank code for NetBanking pre-selection
+        if (bankCode != null && bankCode.isNotEmpty) {
+          // Razorpay SDK doesn't support bank pre-selection directly
+          // We can only set the payment method to netbanking
+          options['method'] = 'netbanking';
+          // Pass bank code in notes for reference
+          options['notes'] = {
+            'selected_bank': bankCode,
+            'bank_name': _getBankName(bankCode),
+          };
+          print('🏦 Setting NetBanking method with bank: $bankCode');
+        }
+
+        print('🚀 Opening Razorpay with options: $options');
         _razorpay.open(options);
       }
     } catch (e) {
-      print('Error processing payment: $e');
+      print('❌ Error processing payment: $e');
       if (onError != null) {
         onError(PaymentFailureResponse(0, e.toString(), null));
       }
@@ -171,6 +200,80 @@ class RazorpaySdkProcessor {
         .join('&');
 
     return '$baseUrl/api/payment/webview?$queryString';
+  }
+
+  String _getBankName(String bankCode) {
+    final bankMap = {
+      'HDFC': 'HDFC Bank',
+      'ICIC': 'ICICI Bank',
+      'SBIN': 'State Bank of India',
+      'UTIB': 'Axis Bank',
+      'KKBK': 'Kotak Mahindra Bank',
+      'YESB': 'Yes Bank',
+      'RATN': 'RBL Bank',
+      'INDB': 'Indusind Bank',
+      'FDRL': 'Federal Bank',
+      'KARB': 'Karnataka Bank',
+      'SIBL': 'South Indian Bank',
+      'TMBL': 'Tamilnadu Mercantile Bank',
+      'KVBL': 'Karur Vysya Bank',
+      'CIUB': 'City Union Bank',
+      'DCBL': 'DCB Bank',
+      'BDBL': 'Bandhan Bank',
+      'ESAF': 'ESAF Small Finance Bank',
+      'ESFB': 'Equitas Small Finance Bank',
+      'JSFB': 'Jana Small Finance Bank',
+      'SURY': 'Suryoday Small Finance Bank',
+      'NESF': 'North East Small Finance Bank',
+      'AUBL': 'AU Small Finance Bank',
+      'AIRP': 'Airtel Payments Bank',
+      'NSPB': 'NSDL Payments Bank',
+      'BARB_R': 'Bank of Baroda - Retail',
+      'BKID': 'Bank of India',
+      'MAHB': 'Bank of Maharashtra',
+      'CNRB': 'Canara Bank',
+      'CBIN': 'Central Bank of India',
+      'IDIB': 'Indian Bank',
+      'IOBA': 'Indian Overseas Bank',
+      'PUNB_R': 'Punjab National Bank - Retail',
+      'PSIB': 'Punjab & Sind Bank',
+      'UBIN': 'Union Bank of India',
+      'UCBA': 'UCO Bank',
+      'UTBI': 'United Bank of India',
+      'ORBC': 'Oriental Bank of Commerce',
+      'CORP': 'Corporation Bank',
+      'SYNB': 'Syndicate Bank',
+      'SBBJ': 'State Bank of Bikaner and Jaipur',
+      'SBHY': 'State Bank of Hyderabad',
+      'SBMY': 'State Bank of Mysore',
+      'SBTR': 'State Bank of Travancore',
+      'STBP': 'State Bank of Patiala',
+      'HSBC': 'HSBC',
+      'SCBL': 'Standard Chartered Bank',
+      'DEUT': 'Deutsche Bank',
+      'IBKL': 'IDBI',
+      'IDFB': 'IDFC FIRST Bank',
+      'JAKA': 'Jammu and Kashmir Bank',
+      'LAVB_R': 'Lakshmi Vilas Bank - Retail',
+      'MSNU': 'Mehsana Urban Bank',
+      'NKGS': 'NKGSB Co-operative Bank',
+      'PMCB': 'Punjab & Maharashtra Co-operative Bank',
+      'SRCB': 'Saraswat Co-operative Bank',
+      'SVCB': 'Shamrao Vithal Co-operative Bank',
+      'TJSB': 'Thane Janata Sahakari Bank',
+      'TNSC': 'Tamilnadu State Apex Co-operative Bank',
+      'VARA': 'Varachha Co-operative Bank',
+      'COSB': 'Cosmos Co-operative Bank',
+      'CSBK': 'Catholic Syrian Bank',
+      'KCCB': 'Kalupur Commercial Co-operative Bank',
+      'KJSB': 'Kalyan Janata Sahakari Bank',
+      'BBKM': 'Bank of Bahrain and Kuwait',
+      'BKDN': 'Dena Bank',
+      'DLXB': 'Dhanlaxmi Bank',
+      'DBSS': 'Development Bank of Singapore',
+    };
+
+    return bankMap[bankCode] ?? 'Unknown Bank';
   }
 
   void dispose() {

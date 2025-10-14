@@ -483,19 +483,282 @@ def upi_collect_status(transaction_id):
     """Get UPI Collect status"""
     try:
         print(f"📥 Received UPI collect status request: {transaction_id}")
-        
+
         # Get UPI collect status
         result = razorpay_service.get_upi_collect_status(transaction_id)
         print(f"✅ UPI collect status: {result.get('status', 'N/A')}")
-        
+
         return jsonify(result), 200
-        
+
     except Exception as e:
         print(f"❌ UPI collect status error: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Failed to get UPI collect status: {str(e)}'
         }), 500
+
+@payment_bp.route('/supported-banks', methods=['GET'])
+def get_supported_banks():
+    """Get list of supported banks for NetBanking"""
+    try:
+        print(f"📥 Received supported banks request")
+
+        # Get supported banks
+        result = razorpay_service.get_supported_banks()
+        print(f"✅ Supported banks: {len(result.get('banks', {}))} banks")
+
+        return jsonify(result), 200
+
+    except Exception as e:
+        print(f"❌ Supported banks error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Failed to get supported banks: {str(e)}'
+        }), 500
+
+@payment_bp.route('/payment_success', methods=['GET'])
+def payment_success():
+    """Handle successful payment redirect"""
+    try:
+        payment_id = request.args.get('razorpay_payment_id')
+        order_id = request.args.get('razorpay_order_id')
+        signature = request.args.get('razorpay_signature')
+        
+        print(f"✅ Payment Success Redirect:")
+        print(f"   Payment ID: {payment_id}")
+        print(f"   Order ID: {order_id}")
+        print(f"   Signature: {signature}")
+        
+        if payment_id and order_id:
+            # Update payment status to captured
+            if payment_id in payment_statuses:
+                payment_statuses[payment_id].status = 'captured'
+                payment_statuses[payment_id].captured_at = datetime.now()
+                print(f"✅ Payment {payment_id} marked as captured")
+            else:
+                # Create new payment status
+                payment_statuses[payment_id] = PaymentStatus(
+                    payment_id=payment_id,
+                    order_id=order_id,
+                    status='captured',
+                    amount=0,  # Will be updated from Razorpay
+                    currency='INR',
+                    method='upi',
+                    created_at=datetime.now(),
+                    captured_at=datetime.now()
+                )
+                print(f"✅ New payment {payment_id} created and marked as captured")
+        
+        # Return success page with app redirect
+        return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Payment Success</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body { 
+                    font-family: Arial, sans-serif; 
+                    text-align: center; 
+                    padding: 50px; 
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    color: white;
+                    margin: 0;
+                    height: 100vh;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+                .container {
+                    background: rgba(255,255,255,0.1);
+                    padding: 40px;
+                    border-radius: 20px;
+                    backdrop-filter: blur(10px);
+                    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+                }
+                .success { 
+                    color: #4CAF50; 
+                    font-size: 48px; 
+                    margin-bottom: 20px;
+                }
+                .info { 
+                    color: rgba(255,255,255,0.9); 
+                    margin: 20px 0; 
+                    font-size: 18px;
+                }
+                .payment-details {
+                    background: rgba(255,255,255,0.1);
+                    padding: 20px;
+                    border-radius: 10px;
+                    margin: 20px 0;
+                    text-align: left;
+                }
+                .btn {
+                    background: #4CAF50;
+                    color: white;
+                    padding: 15px 30px;
+                    border: none;
+                    border-radius: 25px;
+                    font-size: 16px;
+                    cursor: pointer;
+                    margin: 10px;
+                    transition: all 0.3s;
+                }
+                .btn:hover {
+                    background: #45a049;
+                    transform: translateY(-2px);
+                }
+                .loading {
+                    display: none;
+                    margin-top: 20px;
+                }
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="success">✅</div>
+                <h1>Payment Successful!</h1>
+                <div class="info">Your payment has been processed successfully.</div>
+                
+                <div class="payment-details">
+                    <p><strong>Payment ID:</strong> """ + (payment_id or 'N/A') + """</p>
+                    <p><strong>Order ID:</strong> """ + (order_id or 'N/A') + """</p>
+                </div>
+                
+                <div class="info">You can now close this window and return to the app.</div>
+                
+                <button class="btn" onclick="closeWindow()">Close Window</button>
+                <button class="btn" onclick="redirectToApp()">Return to App</button>
+                
+                <div class="loading" id="loading">
+                    <p>Redirecting to app...</p>
+                </div>
+            </div>
+            
+            <script>
+                function closeWindow() {
+                    window.close();
+                }
+                
+                function redirectToApp() {
+                    document.getElementById('loading').style.display = 'block';
+                    // Try to redirect to app using custom URL scheme
+                    window.location.href = 'razorpayapp://payment_success?payment_id=""" + (payment_id or '') + """&order_id=""" + (order_id or '') + """';
+                    
+                    // Fallback: close window after delay
+                    setTimeout(() => {
+                        window.close();
+                    }, 2000);
+                }
+                
+                // Auto-close after 5 seconds
+                setTimeout(() => {
+                    closeWindow();
+                }, 5000);
+            </script>
+        </body>
+        </html>
+        """, 200
+        
+    except Exception as e:
+        print(f"💥 Payment success redirect error: {str(e)}")
+        return jsonify({'error': f'Success redirect failed: {str(e)}'}), 500
+
+@payment_bp.route('/payment_cancelled', methods=['GET'])
+def payment_cancelled():
+    """Handle cancelled payment redirect"""
+    try:
+        error = request.args.get('error', 'Payment was cancelled')
+        
+        print(f"❌ Payment Cancelled: {error}")
+        
+        # Return cancellation page
+        return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Payment Cancelled</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body { 
+                    font-family: Arial, sans-serif; 
+                    text-align: center; 
+                    padding: 50px; 
+                    background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+                    color: white;
+                    margin: 0;
+                    height: 100vh;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+                .container {
+                    background: rgba(255,255,255,0.1);
+                    padding: 40px;
+                    border-radius: 20px;
+                    backdrop-filter: blur(10px);
+                    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+                }
+                .cancelled { 
+                    color: #ff6b6b; 
+                    font-size: 48px; 
+                    margin-bottom: 20px;
+                }
+                .info { 
+                    color: rgba(255,255,255,0.9); 
+                    margin: 20px 0; 
+                    font-size: 18px;
+                }
+                .btn {
+                    background: #ff6b6b;
+                    color: white;
+                    padding: 15px 30px;
+                    border: none;
+                    border-radius: 25px;
+                    font-size: 16px;
+                    cursor: pointer;
+                    margin: 10px;
+                    transition: all 0.3s;
+                }
+                .btn:hover {
+                    background: #ff5252;
+                    transform: translateY(-2px);
+                }
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="cancelled">❌</div>
+                <h1>Payment Cancelled</h1>
+                <div class="info">""" + error + """</div>
+                <div class="info">You can try again or return to the app.</div>
+                
+                <button class="btn" onclick="closeWindow()">Close Window</button>
+                <button class="btn" onclick="redirectToApp()">Return to App</button>
+            </div>
+            
+            <script>
+                function closeWindow() {
+                    window.close();
+                }
+                
+                function redirectToApp() {
+                    // Try to redirect to app using custom URL scheme
+                    window.location.href = 'razorpayapp://payment_cancelled?error=""" + error + """';
+                    
+                    // Fallback: close window after delay
+                    setTimeout(() => {
+                        window.close();
+                    }, 2000);
+                }
+            </script>
+        </body>
+        </html>
+        """, 200
+        
+    except Exception as e:
+        print(f"💥 Payment cancelled redirect error: {str(e)}")
+        return jsonify({'error': f'Cancelled redirect failed: {str(e)}'}), 500
 
 @payment_bp.route('/health', methods=['GET'])
 def health_check():

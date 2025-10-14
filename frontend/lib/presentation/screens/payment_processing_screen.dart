@@ -31,7 +31,7 @@ class PaymentProcessingScreen extends StatefulWidget {
       _PaymentProcessingScreenState();
 }
 
-class _PaymentProcessingScreenState extends State<PaymentProcessingScreen> {
+class _PaymentProcessingScreenState extends State<PaymentProcessingScreen> with WidgetsBindingObserver {
   StreamSubscription<PaymentEntity>? _statusSubscription;
   PaymentEntity? _currentPayment;
   String _statusMessage = 'Initializing payment...';
@@ -39,13 +39,71 @@ class _PaymentProcessingScreenState extends State<PaymentProcessingScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _startPaymentProcessing();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Check if we're returning from WebView and payment might be complete
+    _checkPaymentStatusOnResume();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      // App came back to foreground, check payment status
+      _checkPaymentStatusOnResume();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _statusSubscription?.cancel();
     super.dispose();
+  }
+
+  Future<void> _checkPaymentStatusOnResume() async {
+    // Only check if we have a current payment and it's not in a final state
+    if (_currentPayment != null && 
+        _currentPayment!.status != 'captured' && 
+        _currentPayment!.status != 'failed' && 
+        _currentPayment!.status != 'cancelled') {
+      
+      print('🔄 Checking payment status on resume...');
+      final paymentProvider = Provider.of<PaymentProvider>(
+        context,
+        listen: false,
+      );
+      
+      try {
+        // Get fresh payment status
+        await paymentProvider.getPaymentStatus(_currentPayment!.id);
+        
+        if (paymentProvider.currentPayment != null) {
+          final updatedPayment = paymentProvider.currentPayment!;
+          print('🔄 Updated payment status: ${updatedPayment.status}');
+          
+          setState(() {
+            _currentPayment = updatedPayment;
+            _statusMessage = _getStatusMessage(updatedPayment.status);
+          });
+          
+          // If payment is in final state, complete the flow
+          if (updatedPayment.status == 'captured' ||
+              updatedPayment.status == 'failed' ||
+              updatedPayment.status == 'cancelled') {
+            _statusSubscription?.cancel();
+            widget.onPaymentComplete(updatedPayment);
+          }
+        }
+      } catch (e) {
+        print('❌ Error checking payment status on resume: $e');
+      }
+    }
   }
 
   Future<void> _startPaymentProcessing() async {
@@ -309,17 +367,30 @@ class _PaymentProcessingScreenState extends State<PaymentProcessingScreen> {
 
             const SizedBox(height: 32),
 
-            // Cancel Button
+            // Action Buttons
             if (_currentPayment == null ||
                 (_currentPayment!.status != 'captured' &&
                     _currentPayment!.status != 'failed' &&
                     _currentPayment!.status != 'cancelled'))
-              TextButton(
-                onPressed: () {
-                  _statusSubscription?.cancel();
-                  Navigator.of(context).pop();
-                },
-                child: const Text('Cancel Payment'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      _statusSubscription?.cancel();
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('Cancel Payment'),
+                  ),
+                  ElevatedButton(
+                    onPressed: _checkPaymentStatusOnResume,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primaryColor,
+                      foregroundColor: Colors.white,
+                    ),
+                    child: const Text('Check Status'),
+                  ),
+                ],
               ),
           ],
         ),

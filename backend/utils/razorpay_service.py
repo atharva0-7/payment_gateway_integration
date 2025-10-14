@@ -68,6 +68,20 @@ class RazorpayService:
                 "callback_method": "get"
             }
             
+            # For NetBanking, add bank-specific options
+            if payment_request.method == "netbanking" and hasattr(payment_request, 'bank_code') and payment_request.bank_code:
+                payment_link_data["options"] = {
+                    "checkout": {
+                        "method": {
+                            "netbanking": {
+                                "bank": payment_request.bank_code
+                            }
+                        }
+                    }
+                }
+                # Note: Razorpay payment links don't directly support surl/furl
+                # The callback URL handles both success and failure cases
+            
             # Note: Razorpay will automatically show UPI/Net Banking/Wallet options
             # based on the payment method when user opens the payment link
             
@@ -503,6 +517,165 @@ class RazorpayService:
                 "expire_at": str(int(datetime.now().timestamp()))
             }
     
+    def get_supported_banks(self) -> dict:
+        """Get list of supported banks for NetBanking"""
+        try:
+            if self._is_test_mode():
+                # Return test banks for test mode
+                return {
+                    "success": True,
+                    "banks": {
+                        "HDFC": "HDFC Bank",
+                        "ICIC": "ICICI Bank", 
+                        "SBIN": "State Bank of India",
+                        "UTIB": "Axis Bank",
+                        "KKBK": "Kotak Mahindra Bank",
+                        "YESB": "Yes Bank",
+                        "RATN": "RBL Bank",
+                        "INDB": "Indusind Bank",
+                        "FDRL": "Federal Bank",
+                        "KARB": "Karnataka Bank",
+                        "SIBL": "South Indian Bank",
+                        "TMBL": "Tamilnadu Mercantile Bank",
+                        "KVBL": "Karur Vysya Bank",
+                        "CIUB": "City Union Bank",
+                        "DCBL": "DCB Bank",
+                        "BDBL": "Bandhan Bank",
+                        "ESAF": "ESAF Small Finance Bank",
+                        "ESFB": "Equitas Small Finance Bank",
+                        "JSFB": "Jana Small Finance Bank",
+                        "SURY": "Suryoday Small Finance Bank",
+                        "NESF": "North East Small Finance Bank",
+                        "AUBL": "AU Small Finance Bank",
+                        "AIRP": "Airtel Payments Bank",
+                        "NSPB": "NSDL Payments Bank",
+                        "BARB_R": "Bank of Baroda - Retail",
+                        "BKID": "Bank of India",
+                        "MAHB": "Bank of Maharashtra",
+                        "CNRB": "Canara Bank",
+                        "CBIN": "Central Bank of India",
+                        "IDIB": "Indian Bank",
+                        "IOBA": "Indian Overseas Bank",
+                        "PUNB_R": "Punjab National Bank - Retail",
+                        "PSIB": "Punjab & Sind Bank",
+                        "UBIN": "Union Bank of India",
+                        "UCBA": "UCO Bank",
+                        "UTBI": "United Bank of India",
+                        "ORBC": "Oriental Bank of Commerce",
+                        "CORP": "Corporation Bank",
+                        "SYNB": "Syndicate Bank",
+                        "SBBJ": "State Bank of Bikaner and Jaipur",
+                        "SBHY": "State Bank of Hyderabad",
+                        "SBMY": "State Bank of Mysore",
+                        "SBTR": "State Bank of Travancore",
+                        "STBP": "State Bank of Patiala",
+                        "HSBC": "HSBC",
+                        "SCBL": "Standard Chartered Bank",
+                        "DEUT": "Deutsche Bank",
+                        "IBKL": "IDBI",
+                        "IDFB": "IDFC FIRST Bank",
+                        "JAKA": "Jammu and Kashmir Bank",
+                        "LAVB_R": "Lakshmi Vilas Bank - Retail",
+                        "MSNU": "Mehsana Urban Bank",
+                        "NKGS": "NKGSB Co-operative Bank",
+                        "PMCB": "Punjab & Maharashtra Co-operative Bank",
+                        "SRCB": "Saraswat Co-operative Bank",
+                        "SVCB": "Shamrao Vithal Co-operative Bank",
+                        "TJSB": "Thane Janata Sahakari Bank",
+                        "TNSC": "Tamilnadu State Apex Co-operative Bank",
+                        "VARA": "Varachha Co-operative Bank",
+                        "COSB": "Cosmos Co-operative Bank",
+                        "CSBK": "Catholic Syrian Bank",
+                        "KCCB": "Kalupur Commercial Co-operative Bank",
+                        "KJSB": "Kalyan Janata Sahakari Bank",
+                        "BBKM": "Bank of Bahrain and Kuwait",
+                        "BKDN": "Dena Bank",
+                        "DLXB": "Dhanlaxmi Bank",
+                        "DBSS": "Development Bank of Singapore",
+                    }
+                }
+            
+            # In production, fetch from Razorpay API
+            # This would require the methods API endpoint
+            return {
+                "success": True,
+                "banks": {
+                    "HDFC": "HDFC Bank",
+                    "ICIC": "ICICI Bank",
+                    "SBIN": "State Bank of India",
+                    "UTIB": "Axis Bank",
+                    "KKBK": "Kotak Mahindra Bank",
+                    "YESB": "Yes Bank",
+                    "RATN": "RBL Bank",
+                    "INDB": "Indusind Bank",
+                    "FDRL": "Federal Bank",
+                    "KARB": "Karnataka Bank",
+                    "SIBL": "South Indian Bank",
+                    "TMBL": "Tamilnadu Mercantile Bank",
+                    "KVBL": "Karur Vysya Bank",
+                    "CIUB": "City Union Bank",
+                    "DCBL": "DCB Bank",
+                    "BDBL": "Bandhan Bank",
+                    "ESAF": "ESAF Small Finance Bank",
+                    "ESFB": "Equitas Small Finance Bank",
+                    "JSFB": "Jana Small Finance Bank",
+                    "SURY": "Suryoday Small Finance Bank",
+                    "NESF": "North East Small Finance Bank",
+                    "AUBL": "AU Small Finance Bank",
+                    "AIRP": "Airtel Payments Bank",
+                    "NSPB": "NSDL Payments Bank",
+                    "BARB_R": "Bank of Baroda - Retail",
+                    "BKID": "Bank of India",
+                    "MAHB": "Bank of Maharashtra",
+                    "CNRB": "Canara Bank",
+                    "CBIN": "Central Bank of India",
+                    "IDIB": "Indian Bank",
+                    "IOBA": "Indian Overseas Bank",
+                    "PUNB_R": "Punjab National Bank - Retail",
+                    "PSIB": "Punjab & Sind Bank",
+                    "UBIN": "Union Bank of India",
+                    "UCBA": "UCO Bank",
+                    "UTBI": "United Bank of India",
+                    "ORBC": "Oriental Bank of Commerce",
+                    "CORP": "Corporation Bank",
+                    "SYNB": "Syndicate Bank",
+                    "SBBJ": "State Bank of Bikaner and Jaipur",
+                    "SBHY": "State Bank of Hyderabad",
+                    "SBMY": "State Bank of Mysore",
+                    "SBTR": "State Bank of Travancore",
+                    "STBP": "State Bank of Patiala",
+                    "HSBC": "HSBC",
+                    "SCBL": "Standard Chartered Bank",
+                    "DEUT": "Deutsche Bank",
+                    "IBKL": "IDBI",
+                    "IDFB": "IDFC FIRST Bank",
+                    "JAKA": "Jammu and Kashmir Bank",
+                    "LAVB_R": "Lakshmi Vilas Bank - Retail",
+                    "MSNU": "Mehsana Urban Bank",
+                    "NKGS": "NKGSB Co-operative Bank",
+                    "PMCB": "Punjab & Maharashtra Co-operative Bank",
+                    "SRCB": "Saraswat Co-operative Bank",
+                    "SVCB": "Shamrao Vithal Co-operative Bank",
+                    "TJSB": "Thane Janata Sahakari Bank",
+                    "TNSC": "Tamilnadu State Apex Co-operative Bank",
+                    "VARA": "Varachha Co-operative Bank",
+                    "COSB": "Cosmos Co-operative Bank",
+                    "CSBK": "Catholic Syrian Bank",
+                    "KCCB": "Kalupur Commercial Co-operative Bank",
+                    "KJSB": "Kalyan Janata Sahakari Bank",
+                    "BBKM": "Bank of Bahrain and Kuwait",
+                    "BKDN": "Dena Bank",
+                    "DLXB": "Dhanlaxmi Bank",
+                    "DBSS": "Development Bank of Singapore",
+                }
+            }
+            
+        except Exception as e:
+            return {
+                "success": False,
+                "message": f"Failed to fetch supported banks: {str(e)}"
+            }
+
     def get_upi_collect_status(self, transaction_id: str) -> dict:
         """Get UPI Collect status"""
         try:

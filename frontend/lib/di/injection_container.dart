@@ -12,6 +12,7 @@ import '../domain/services/payment_service.dart';
 import '../core/network/api_client.dart';
 import '../core/network/endpoints.dart';
 import '../core/network/network_info.dart';
+import '../services/bank_service.dart';
 import '../core/payment_gateway/payment_gateway_manager.dart'
     as gateway_manager;
 
@@ -45,6 +46,11 @@ Future<void> init() async {
   // Payment Service
   sl.registerLazySingleton<PaymentService>(
     () => PaymentService(sl<gateway_manager.PaymentGatewayManager>()),
+  );
+
+  // Bank Service
+  sl.registerLazySingleton<BankService>(
+    () => BankService(apiClient: sl<ApiClient>()),
   );
 
   // Data sources
