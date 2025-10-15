@@ -188,27 +188,10 @@ class PaymentGatewayProvider extends ChangeNotifier {
     _setLoading(true);
     _clearError();
 
-    try {
-      final request = UpiCollectRequest(
-        upiId: upiId,
-        amount: amount,
-        currency: currency,
-        description: description,
-        merchantId: merchantId,
-        merchantName: merchantName,
-        metadata: metadata,
-      );
-
-      // UPI Collect is handled by UpiCollectService, not through gateway interface
-      throw UnsupportedError(
-        'UPI Collect should be handled through UpiCollectService',
-      );
-    } catch (e) {
-      _setError('Error creating UPI collect request: $e');
-      return null;
-    } finally {
-      _setLoading(false);
-    }
+    // UPI Collect is handled by UpiCollectService, not through gateway interface
+    _setError('UPI Collect should be handled through UpiCollectService');
+    _setLoading(false);
+    return null;
   }
 
   /// Verify UPI ID

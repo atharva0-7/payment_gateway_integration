@@ -43,36 +43,44 @@ class VpaValidationRequest {
   Map<String, dynamic> toJson() => {'vpa': vpa};
 }
 
-/// VPA validation response
+/// VPA validation response - Generic format for all payment gateways
 class VpaValidationResponse {
   final bool success;
   final String vpa;
-  final String? customerName;
+  final bool isValid;
+  final String? payerName;
   final String? message;
   final String? errorCode;
+  final String? gateway;
 
   const VpaValidationResponse({
     required this.success,
     required this.vpa,
-    this.customerName,
+    required this.isValid,
+    this.payerName,
     this.message,
     this.errorCode,
+    this.gateway,
   });
 
   factory VpaValidationResponse.fromJson(Map<String, dynamic> json) {
     return VpaValidationResponse(
       success: json['success'] ?? false,
       vpa: json['vpa'] ?? '',
-      customerName: json['customer_name'],
+      isValid: json['is_valid'] ?? false,
+      payerName: json['payer_name'] ?? json['customer_name'], // Support both formats
       message: json['message'],
       errorCode: json['error_code'],
+      gateway: json['gateway'],
     );
   }
 }
 
-/// UPI Collect response
+/// UPI Collect response - Generic format for all payment gateways
 class UpiCollectResponse {
   final bool success;
+  final String? paymentId;
+  final String? orderId;
   final String? transactionId;
   final String? referenceId;
   final String? customerReference;
@@ -89,10 +97,15 @@ class UpiCollectResponse {
   final DateTime? expireAt;
   final String? message;
   final String? errorCode;
+  final String? gateway;
+  final String? collectUrl;
+  final Map<String, dynamic>? paymentData;
   final Map<String, dynamic>? rawResponse;
 
   const UpiCollectResponse({
     required this.success,
+    this.paymentId,
+    this.orderId,
     this.transactionId,
     this.referenceId,
     this.customerReference,
@@ -109,58 +122,74 @@ class UpiCollectResponse {
     this.expireAt,
     this.message,
     this.errorCode,
+    this.gateway,
+    this.collectUrl,
+    this.paymentData,
     this.rawResponse,
   });
 
   factory UpiCollectResponse.fromJson(Map<String, dynamic> json) {
-    // Determine success based on presence of required fields
-    final hasUpiTransactionId = json['upi_transaction_id'] != null;
-    final status = json['status'] ?? 'unknown';
-    final isSuccess = hasUpiTransactionId && status != 'failed';
+    // Handle both generic format and legacy Razorpay format
+    final data = json['data'] ?? json;
+    final status = json['status'] ?? data['status'] ?? 'unknown';
+    final isSuccess = json['success'] ?? false;
 
     return UpiCollectResponse(
-      success: json['success'] ?? isSuccess,
-      transactionId: json['transaction_id'],
-      referenceId: json['reference_id'],
-      customerReference: json['customer_reference'],
-      upiTransactionId: json['upi_transaction_id'],
-      amount:
-          (json['amount'] is int)
-              ? json['amount']
-              : (json['amount'] is String)
-              ? int.tryParse(json['amount']) ?? 0
-              : 0,
-      currency: json['currency'] ?? 'INR',
-      description: json['description'] ?? '',
+      success: isSuccess,
+      paymentId: json['payment_id'] ?? data['transaction_id'],
+      orderId: json['order_id'] ?? data['order_id'],
+      transactionId: json['transaction_id'] ?? data['transaction_id'],
+      referenceId: json['reference_id'] ?? data['reference_id'],
+      customerReference: json['customer_reference'] ?? data['customer_reference'],
+      upiTransactionId: json['upi_transaction_id'] ?? data['upi_transaction_id'],
+      amount: _parseAmount(json['amount'] ?? data['amount']),
+      currency: json['currency'] ?? data['currency'] ?? 'INR',
+      description: json['description'] ?? data['description'] ?? '',
       status: status,
-      payerVpa: json['payer']?['vpa'],
-      payerName: json['payer']?['name'],
-      payeeVpa:
-          json['payees']?.isNotEmpty == true ? json['payees'][0]['vpa'] : null,
-      payeeName:
-          json['payees']?.isNotEmpty == true ? json['payees'][0]['name'] : null,
-      createdAt:
-          json['created_at'] != null
-              ? DateTime.fromMillisecondsSinceEpoch(
-                (json['created_at'] is String
-                        ? int.tryParse(json['created_at']) ?? 0
-                        : json['created_at'] ?? 0) *
-                    1000,
-              )
-              : null,
-      expireAt:
-          json['expire_at'] != null
-              ? DateTime.fromMillisecondsSinceEpoch(
-                (json['expire_at'] is String
-                        ? int.tryParse(json['expire_at']) ?? 0
-                        : json['expire_at'] ?? 0) *
-                    1000,
-              )
-              : null,
-      message: json['message'],
-      errorCode: json['error_code'],
+      payerVpa: json['payer']?['vpa'] ?? data['vpa'] ?? data['payer_vpa'],
+      payerName: json['payer']?['name'] ?? data['payer_name'],
+      payeeVpa: json['payees']?.isNotEmpty == true 
+          ? json['payees'][0]['vpa'] 
+          : data['payee_vpa'],
+      payeeName: json['payees']?.isNotEmpty == true 
+          ? json['payees'][0]['name'] 
+          : data['payee_name'],
+      createdAt: _parseDateTime(json['created_at'] ?? data['created_at']),
+      expireAt: _parseDateTime(json['expire_at'] ?? data['expire_at']),
+      message: json['message'] ?? data['message'],
+      errorCode: json['error_code'] ?? data['error_code'],
+      gateway: json['gateway'] ?? data['gateway'],
+      collectUrl: data['collect_url'],
+      paymentData: data['payment_data'] ?? data['payu_form_data'],
       rawResponse: json,
     );
+  }
+
+  static int _parseAmount(dynamic amount) {
+    if (amount is int) return amount;
+    if (amount is String) return int.tryParse(amount) ?? 0;
+    return 0;
+  }
+
+  static DateTime? _parseDateTime(dynamic timestamp) {
+    if (timestamp == null) return null;
+    
+    if (timestamp is String) {
+      // Try parsing ISO string first
+      try {
+        return DateTime.parse(timestamp);
+      } catch (e) {
+        // Fallback to timestamp parsing
+        final ts = int.tryParse(timestamp);
+        if (ts != null) {
+          return DateTime.fromMillisecondsSinceEpoch(ts * 1000);
+        }
+      }
+    } else if (timestamp is int) {
+      return DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
+    }
+    
+    return null;
   }
 }
 

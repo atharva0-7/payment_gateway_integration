@@ -1098,22 +1098,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _navigateToUpiCollect() {
-    final amount =
-        int.tryParse(
-          _amountController.text.replaceAll(RegExp(r'[^\d.]'), ''),
-        ) ??
-        10000;
-    final amountInPaise = (amount * 100).round();
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder:
-            (context) => UpiCollectScreen(
-              amount: amountInPaise,
-              currency: 'INR',
-              description: 'UPI Collect Payment',
-            ),
-      ),
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const UpiCollectScreen()),
     );
   }
 }

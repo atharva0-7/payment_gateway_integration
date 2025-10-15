@@ -27,7 +27,13 @@ def create_app():
                 'validate_vpa': 'POST /api/validate-vpa',
                 'upi_collect': 'POST /api/upi-collect',
                 'upi_collect_status': 'GET /api/upi-collect-status/<transaction_id>',
-                'supported_banks': 'GET /api/supported-banks'
+                'supported_banks': 'GET /api/supported-banks',
+                'payu_validate_vpa': 'POST /api/payu/validate-vpa',
+                'payu_create_collect': 'POST /api/payu/create-collect',
+                'payu_collect_status': 'GET /api/payu/collect-status/<transaction_id>',
+                'payu_verify_payment': 'GET /api/payu/verify-payment/<transaction_id>',
+                'payu_success': 'GET/POST /api/payu/success',
+                'payu_failure': 'GET/POST /api/payu/failure'
             }
         }
     
@@ -48,6 +54,12 @@ if __name__ == '__main__':
     print("   POST /api/upi-collect")
     print("   GET  /api/upi-collect-status/<transaction_id>")
     print("   GET  /api/supported-banks")
+    print("   POST /api/payu/validate-vpa")
+    print("   POST /api/payu/create-collect")
+    print("   GET  /api/payu/collect-status/<transaction_id>")
+    print("   GET  /api/payu/verify-payment/<transaction_id>")
+    print("   GET/POST /api/payu/success")
+    print("   GET/POST /api/payu/failure")
     print("=" * 50)
     
     app.run(

@@ -1,6 +1,5 @@
 import '../payment_gateway_interface.dart';
 import '../../network/api_client.dart';
-import '../models/upi_collect_models.dart';
 
 /// PhonePe payment gateway implementation
 class PhonepeGateway implements PaymentGatewayInterface {
@@ -19,7 +18,11 @@ class PhonepeGateway implements PaymentGatewayInterface {
       description: 'PhonePe Payment Gateway',
       logoUrl: 'https://phonepe.com/logo.png',
       primaryColor: '#5F259F',
-      supportedMethods: [PaymentMethodType.upi, PaymentMethodType.netbanking, PaymentMethodType.wallet],
+      supportedMethods: [
+        PaymentMethodType.upi,
+        PaymentMethodType.netbanking,
+        PaymentMethodType.wallet,
+      ],
     );
   }
 
@@ -47,15 +50,15 @@ class PhonepeGateway implements PaymentGatewayInterface {
 
       if (response.isSuccess) {
         return PaymentResponse(
-        success: true,
+          success: true,
           orderId: response.data!['order_id'],
           status: PaymentStatus.created,
           data: response.data,
         );
       } else {
         return PaymentResponse(
-        success: false,
-        status: PaymentStatus.failed,
+          success: false,
+          status: PaymentStatus.failed,
           message: response.message ?? 'Failed to create order',
         );
       }
@@ -88,14 +91,14 @@ class PhonepeGateway implements PaymentGatewayInterface {
 
       if (response.isSuccess) {
         return PaymentResponse(
-        success: true,
+          success: true,
           paymentId: response.data!['payment_id'],
           status: _mapPaymentStatus(response.data!['status']),
           data: response.data,
         );
       } else {
         return PaymentResponse(
-        status: PaymentStatus.failed,
+          status: PaymentStatus.failed,
           success: false,
           message: response.message ?? 'Payment failed',
         );
@@ -109,7 +112,6 @@ class PhonepeGateway implements PaymentGatewayInterface {
     }
   }
 
-  @override
   Future<PaymentResponse> verifyPayment(String paymentId) async {
     try {
       final response = await _apiClient.get<Map<String, dynamic>>(
@@ -119,14 +121,14 @@ class PhonepeGateway implements PaymentGatewayInterface {
 
       if (response.isSuccess) {
         return PaymentResponse(
-        success: true,
+          success: true,
           paymentId: paymentId,
           status: _mapPaymentStatus(response.data!['status']),
           data: response.data,
         );
       } else {
         return PaymentResponse(
-        status: PaymentStatus.failed,
+          status: PaymentStatus.failed,
           success: false,
           message: response.message ?? 'Payment verification failed',
         );
@@ -195,7 +197,7 @@ class PhonepeGateway implements PaymentGatewayInterface {
       final paymentId = callbackData['payment_id'] as String?;
       if (paymentId == null) {
         return PaymentResponse(
-        status: PaymentStatus.failed,
+          status: PaymentStatus.failed,
           success: false,
           message: 'Payment ID not found in callback',
         );
@@ -222,14 +224,14 @@ class PhonepeGateway implements PaymentGatewayInterface {
 
       if (response.isSuccess) {
         return PaymentResponse(
-        success: true,
+          success: true,
           paymentId: paymentId,
           status: PaymentStatus.cancelled,
           data: response.data,
         );
       } else {
         return PaymentResponse(
-        status: PaymentStatus.failed,
+          status: PaymentStatus.failed,
           success: false,
           message: response.message ?? 'Failed to cancel payment',
         );
@@ -262,14 +264,14 @@ class PhonepeGateway implements PaymentGatewayInterface {
 
       if (response.isSuccess) {
         return PaymentResponse(
-        success: true,
+          success: true,
           paymentId: paymentId,
           status: PaymentStatus.refunded,
           data: response.data,
         );
       } else {
         return PaymentResponse(
-        status: PaymentStatus.failed,
+          status: PaymentStatus.failed,
           success: false,
           message: response.message ?? 'Failed to refund payment',
         );
@@ -345,7 +347,7 @@ class PhonepeGateway implements PaymentGatewayInterface {
         return PaymentResponse.fromJson(response.data!);
       } else {
         return PaymentResponse(
-        status: PaymentStatus.failed,
+          status: PaymentStatus.failed,
           success: false,
           message: response.message ?? 'Payment capture failed',
         );
@@ -371,7 +373,7 @@ class PhonepeGateway implements PaymentGatewayInterface {
         return PaymentResponse.fromJson(response.data!);
       } else {
         return PaymentResponse(
-        status: PaymentStatus.failed,
+          status: PaymentStatus.failed,
           success: false,
           message: response.message ?? 'Failed to get payment status',
         );

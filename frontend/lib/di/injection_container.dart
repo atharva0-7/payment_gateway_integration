@@ -13,6 +13,7 @@ import '../core/network/api_client.dart';
 import '../core/network/endpoints.dart';
 import '../core/network/network_info.dart';
 import '../services/bank_service.dart';
+import '../services/upi_collect_service.dart';
 import '../core/payment_gateway/payment_gateway_manager.dart'
     as gateway_manager;
 
@@ -51,6 +52,11 @@ Future<void> init() async {
   // Bank Service
   sl.registerLazySingleton<BankService>(
     () => BankService(apiClient: sl<ApiClient>()),
+  );
+
+  // UPI Collect Service
+  sl.registerLazySingleton<UpiCollectService>(
+    () => UpiCollectService(apiClient: sl<ApiClient>()),
   );
 
   // Data sources

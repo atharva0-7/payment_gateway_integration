@@ -1,80 +1,127 @@
 import '../core/network/api_client.dart';
-import '../core/payment_gateway/models/upi_collect_models.dart';
+import '../core/payment_gateway/models/upi_collect_models.dart'
+    as collect_models;
+import '../core/payment_gateway/payment_gateway_interface.dart';
 import '../di/injection_container.dart' as di;
 
-/// UPI Collect Service for handling UPI collect payments
+/// UPI Collect Service for handling UPI collect payments with multiple gateways
 class UpiCollectService {
   final ApiClient _apiClient;
 
   UpiCollectService({required ApiClient apiClient}) : _apiClient = apiClient;
 
-  /// Validate VPA (Virtual Payment Address)
-  Future<VpaValidationResponse> validateVpa(String vpa) async {
+  /// Validate VPA (Virtual Payment Address) with specific gateway
+  Future<collect_models.VpaValidationResponse> validateVpa(
+    String vpa, {
+    PaymentGatewayType? gateway,
+  }) async {
     try {
+      String endpoint = '/validate-vpa';
+
+      // Use gateway-specific endpoint if specified
+      if (gateway != null) {
+        switch (gateway) {
+          case PaymentGatewayType.razorpay:
+            endpoint = '/validate-vpa';
+            break;
+          case PaymentGatewayType.payu:
+            endpoint = '/payu/validate-vpa';
+            break;
+          default:
+            endpoint = '/validate-vpa';
+        }
+      }
+
       final response = await _apiClient.post<Map<String, dynamic>>(
-        '/validate-vpa',
+        endpoint,
         body: {'vpa': vpa},
         fromJson: (json) => json,
       );
 
       if (response.isSuccess && response.data != null) {
-        return VpaValidationResponse.fromJson(response.data!);
+        return collect_models.VpaValidationResponse.fromJson(response.data!);
       } else {
-        return VpaValidationResponse(
+        return collect_models.VpaValidationResponse(
           success: false,
           vpa: vpa,
+          isValid: false,
           message: response.message ?? 'VPA validation failed',
         );
       }
     } catch (e) {
-      return VpaValidationResponse(
+      return collect_models.VpaValidationResponse(
         success: false,
         vpa: vpa,
+        isValid: false,
         message: 'VPA validation error: $e',
       );
     }
   }
 
-  /// Create UPI Collect request
-  Future<UpiCollectResponse> createUpiCollectRequest(
-    UpiCollectRequest request,
-  ) async {
+  /// Create UPI Collect request with specific gateway
+  Future<collect_models.UpiCollectResponse> createUpiCollectRequest(
+    collect_models.UpiCollectRequest request, {
+    PaymentGatewayType? gateway,
+  }) async {
     try {
-      // Prepare data for Razorpay collect API
-      final collectData = {
-        'reference_id':
-            request.referenceId ??
-            'collect_${DateTime.now().millisecondsSinceEpoch}',
-        'upi_initiation_mode': '00',
-        'upi_purpose_code': '00',
-        'upi_reference_url': 'https://www.example.com',
-        'upi_reference_category': '00',
-        'device': {'geocode': '1234.1213', 'ip': '198.1.1.1'},
-        'currency': request.currency,
-        'amount': request.amount,
-        'description': request.description,
-        'payer': {'vpa': request.vpa},
-        'payees': [
-          {
-            'vpa': 'merchant@rzp', // Your merchant VPA
-          },
-        ],
-        'expire_at':
-            request.expireAt?.millisecondsSinceEpoch ??
-            (DateTime.now().millisecondsSinceEpoch +
-                3600000), // 1 hour from now
-      };
+      String endpoint = '/upi-collect';
+      Map<String, dynamic> collectData;
+
+      // Use gateway-specific endpoint and data format
+      if (gateway == PaymentGatewayType.payu) {
+        endpoint = '/payu/create-collect';
+        collectData = {
+          'vpa': request.vpa,
+          'amount': request.amount,
+          'currency': request.currency,
+          'description': request.description,
+          'reference_id':
+              request.referenceId ??
+              'collect_${DateTime.now().millisecondsSinceEpoch}',
+          'firstname': request.customerReference ?? 'Customer',
+          'email': 'customer@example.com',
+          'phone': '9999999999',
+          'order_id':
+              request.referenceId ??
+              'order_${DateTime.now().millisecondsSinceEpoch}',
+        };
+      } else {
+        // Default to Razorpay format
+        collectData = {
+          'reference_id':
+              request.referenceId ??
+              'collect_${DateTime.now().millisecondsSinceEpoch}',
+          'upi_initiation_mode': '00',
+          'upi_purpose_code': '00',
+          'upi_reference_url': 'https://www.example.com',
+          'upi_reference_category': '00',
+          'device': {'geocode': '1234.1213', 'ip': '198.1.1.1'},
+          'currency': request.currency,
+          'amount': request.amount,
+          'description': request.description,
+          'payer': {'vpa': request.vpa},
+          'payees': [
+            {
+              'vpa': 'merchant@rzp', // Your merchant VPA
+            },
+          ],
+          'expire_at':
+              request.expireAt?.millisecondsSinceEpoch ??
+              (DateTime.now().millisecondsSinceEpoch +
+                  3600000), // 1 hour from now
+        };
+      }
 
       final response = await _apiClient.post<Map<String, dynamic>>(
-        '/upi-collect',
+        endpoint,
         body: collectData,
         fromJson: (json) => json,
       );
 
       if (response.isSuccess && response.data != null) {
-        return UpiCollectResponse.fromJson(response.data!);
+        return collect_models.UpiCollectResponse.fromJson(response.data!);
       } else {
-        return UpiCollectResponse(
+        return collect_models.UpiCollectResponse(
           success: false,
           amount: request.amount,
           currency: request.currency,
@@ -84,7 +131,7 @@ class UpiCollectService {
         );
       }
     } catch (e) {
-      return UpiCollectResponse(
+      return collect_models.UpiCollectResponse(
         success: false,
         amount: request.amount,
         currency: request.currency,
@@ -95,18 +142,28 @@ class UpiCollectService {
     }
   }
 
-  /// Get UPI Collect status
-  Future<UpiCollectResponse> getUpiCollectStatus(String transactionId) async {
+  /// Get UPI Collect status with specific gateway
+  Future<collect_models.UpiCollectResponse> getUpiCollectStatus(
+    String transactionId, {
+    PaymentGatewayType? gateway,
+  }) async {
     try {
+      String endpoint = '/upi-collect-status/$transactionId';
+
+      // Use gateway-specific endpoint if specified
+      if (gateway == PaymentGatewayType.payu) {
+        endpoint = '/payu/collect-status/$transactionId';
+      }
+
       final response = await _apiClient.get<Map<String, dynamic>>(
-        '/upi-collect-status/$transactionId',
+        endpoint,
         fromJson: (json) => json,
       );
 
       if (response.isSuccess && response.data != null) {
-        return UpiCollectResponse.fromJson(response.data!);
+        return collect_models.UpiCollectResponse.fromJson(response.data!);
       } else {
-        return UpiCollectResponse(
+        return collect_models.UpiCollectResponse(
           success: false,
           amount: 0,
           currency: 'INR',
@@ -116,7 +173,7 @@ class UpiCollectService {
         );
       }
     } catch (e) {
-      return UpiCollectResponse(
+      return collect_models.UpiCollectResponse(
         success: false,
         amount: 0,
         currency: 'INR',
@@ -124,6 +181,32 @@ class UpiCollectService {
         status: 'failed',
         message: 'UPI collect status error: $e',
       );
+    }
+  }
+
+  /// Handle PayU payment redirection
+  /// This method should be called after creating a PayU collect request
+  /// to redirect the user to PayU's payment page
+  Future<void> redirectToPayUPayment({
+    required String collectUrl,
+    required Map<String, dynamic> paymentData,
+    required String transactionId,
+  }) async {
+    try {
+      // For PayU, we need to redirect to their payment page with the form data
+      // This would typically be handled by the UI layer (WebView or external browser)
+      print('🔗 PayU Payment Redirection:');
+      print('   Collect URL: $collectUrl');
+      print('   Transaction ID: $transactionId');
+      print('   Payment Data: $paymentData');
+      print('   Note: User needs to be redirected to complete payment');
+
+      // In a real implementation, you would:
+      // 1. Open a WebView with the collect URL
+      // 2. Or redirect to external browser
+      // 3. Handle the success/failure callbacks
+    } catch (e) {
+      print('❌ PayU redirection error: $e');
     }
   }
 }

@@ -1,7 +1,6 @@
 import '../payment_gateway_interface.dart';
 import '../../network/api_client.dart';
 import '../../network/endpoints.dart';
-import '../models/upi_collect_models.dart';
 
 /// Razorpay payment gateway implementation
 class RazorpayGateway implements PaymentGatewayInterface {

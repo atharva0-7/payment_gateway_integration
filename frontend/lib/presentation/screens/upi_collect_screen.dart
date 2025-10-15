@@ -1,411 +1,608 @@
 import 'package:flutter/material.dart';
-import '../../core/payment_gateway/models/upi_collect_models.dart';
+import '../../core/payment_gateway/payment_gateway_interface.dart';
 import '../../services/upi_collect_service.dart';
-import '../../theme/app_theme.dart';
+import '../../core/payment_gateway/models/upi_collect_models.dart'
+    as collect_models;
+import '../../di/injection_container.dart' as di;
 
 class UpiCollectScreen extends StatefulWidget {
-  final int amount;
-  final String currency;
-  final String description;
-
-  const UpiCollectScreen({
-    super.key,
-    required this.amount,
-    required this.currency,
-    required this.description,
-  });
+  const UpiCollectScreen({Key? key}) : super(key: key);
 
   @override
   State<UpiCollectScreen> createState() => _UpiCollectScreenState();
 }
 
 class _UpiCollectScreenState extends State<UpiCollectScreen> {
-  final TextEditingController _vpaController = TextEditingController();
-  final TextEditingController _customerNameController = TextEditingController();
-  bool _isValidatingVpa = false;
-  bool _isCreatingCollect = false;
-  VpaValidationResponse? _vpaValidationResult;
-  UpiCollectResponse? _collectResponse;
+  final _vpaController = TextEditingController();
+  final _amountController = TextEditingController(text: '100');
+  final _descriptionController = TextEditingController(text: 'UPI Payment');
+  PaymentGatewayType? _selectedGateway;
+
+  // State for results
+  collect_models.VpaValidationResponse? _vpaValidationResult;
+  collect_models.UpiCollectResponse? _upiCollectResult;
+  bool _isLoading = false;
+  String? _error;
 
   @override
   void dispose() {
     _vpaController.dispose();
-    _customerNameController.dispose();
+    _amountController.dispose();
+    _descriptionController.dispose();
     super.dispose();
-  }
-
-  Future<void> _validateVpa() async {
-    if (_vpaController.text.trim().isEmpty) {
-      _showSnackBar('Please enter a VPA', isError: true);
-      return;
-    }
-
-    setState(() {
-      _isValidatingVpa = true;
-      _vpaValidationResult = null;
-    });
-
-    try {
-      final upiCollectService = getUpiCollectService();
-      final result = await upiCollectService.validateVpa(
-        _vpaController.text.trim(),
-      );
-
-      setState(() {
-        _vpaValidationResult = result;
-      });
-
-      if (result.success) {
-        _customerNameController.text = result.customerName ?? '';
-        _showSnackBar('VPA is valid!', isError: false);
-      } else {
-        _showSnackBar(result.message ?? 'Invalid VPA', isError: true);
-      }
-    } catch (e) {
-      _showSnackBar('VPA validation failed: $e', isError: true);
-    } finally {
-      setState(() {
-        _isValidatingVpa = false;
-      });
-    }
-  }
-
-  Future<void> _createUpiCollect() async {
-    if (_vpaController.text.trim().isEmpty) {
-      _showSnackBar('Please enter a VPA', isError: true);
-      return;
-    }
-
-    if (_vpaValidationResult?.success != true) {
-      _showSnackBar('Please validate VPA first', isError: true);
-      return;
-    }
-
-    setState(() {
-      _isCreatingCollect = true;
-      _collectResponse = null;
-    });
-
-    try {
-      final upiCollectService = getUpiCollectService();
-
-      final request = UpiCollectRequest(
-        vpa: _vpaController.text.trim(),
-        amount: widget.amount,
-        currency: widget.currency,
-        description: widget.description,
-        referenceId: 'collect_${DateTime.now().millisecondsSinceEpoch}',
-        customerReference:
-            _customerNameController.text.trim().isNotEmpty
-                ? _customerNameController.text.trim()
-                : null,
-        expireAt: DateTime.now().add(const Duration(hours: 1)),
-      );
-
-      final result = await upiCollectService.createUpiCollectRequest(request);
-
-      setState(() {
-        _collectResponse = result;
-      });
-
-      if (result.success) {
-        _showSnackBar(
-          'UPI Collect request created successfully!',
-          isError: false,
-        );
-        _showCollectResult(result);
-      } else {
-        _showSnackBar(
-          result.message ?? 'Failed to create UPI Collect request',
-          isError: true,
-        );
-      }
-    } catch (e) {
-      _showSnackBar('UPI Collect creation failed: $e', isError: true);
-    } finally {
-      setState(() {
-        _isCreatingCollect = false;
-      });
-    }
-  }
-
-  void _showCollectResult(UpiCollectResponse result) {
-    showDialog(
-      context: context,
-      builder:
-          (context) => AlertDialog(
-            title: const Text('UPI Collect Created'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Transaction ID: ${result.upiTransactionId ?? 'N/A'}'),
-                const SizedBox(height: 8),
-                Text('Reference ID: ${result.referenceId ?? 'N/A'}'),
-                const SizedBox(height: 8),
-                Text('Amount: ₹${(result.amount / 100).toStringAsFixed(2)}'),
-                const SizedBox(height: 8),
-                Text('Status: ${result.status}'),
-                const SizedBox(height: 8),
-                Text('Payer VPA: ${result.payerVpa ?? 'N/A'}'),
-                const SizedBox(height: 8),
-                Text('Payee VPA: ${result.payeeVpa ?? 'N/A'}'),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-    );
-  }
-
-  void _showSnackBar(String message, {required bool isError}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? AppTheme.errorColor : AppTheme.successColor,
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.surfaceL1,
       appBar: AppBar(
         title: const Text('UPI Collect'),
-        backgroundColor: AppTheme.primaryColor,
+        backgroundColor: Colors.blue[600],
         foregroundColor: Colors.white,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Payment Summary Card
+            // Gateway Selection
             Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(16.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Payment Summary',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    const Text(
+                      'Select Payment Gateway:',
+                      style: TextStyle(
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Amount:'),
-                        Text(
-                          '₹${(widget.amount / 100).toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Currency:'),
-                        Text(widget.currency),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Description:'),
-                        Expanded(
-                          child: Text(
-                            widget.description,
-                            textAlign: TextAlign.end,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children:
+                          PaymentGatewayType.values.map((gateway) {
+                            final isSelected = _selectedGateway == gateway;
+                            return ChoiceChip(
+                              label: Text(_getGatewayName(gateway)),
+                              selected: isSelected,
+                              onSelected: (selected) {
+                                if (selected) {
+                                  setState(() {
+                                    _selectedGateway = gateway;
+                                  });
+                                }
+                              },
+                              selectedColor: _getGatewayColor(
+                                gateway,
+                              ).withOpacity(0.7),
+                              backgroundColor: Colors.grey[200],
+                              labelStyle: TextStyle(
+                                color:
+                                    isSelected ? Colors.white : Colors.black87,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              avatar: Icon(
+                                _getGatewayIcon(gateway),
+                                color:
+                                    isSelected
+                                        ? Colors.white
+                                        : _getGatewayColor(gateway),
+                              ),
+                            );
+                          }).toList(),
                     ),
                   ],
                 ),
               ),
             ),
-
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
 
             // VPA Input
-            TextField(
-              controller: _vpaController,
-              decoration: InputDecoration(
-                labelText: 'Virtual Payment Address (VPA)',
-                hintText: 'e.g., user@paytm, user@ybl',
-                prefixIcon: const Icon(Icons.account_balance_wallet),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                suffixIcon:
-                    _isValidatingVpa
-                        ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: Padding(
-                            padding: EdgeInsets.all(12),
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                        : IconButton(
-                          icon: const Icon(Icons.check_circle_outline),
-                          onPressed: _validateVpa,
-                        ),
-              ),
-              enabled: !_isValidatingVpa,
-            ),
-
-            // VPA Validation Result
-            if (_vpaValidationResult != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color:
-                      _vpaValidationResult!.success
-                          ? AppTheme.successColor.withOpacity(0.1)
-                          : AppTheme.errorColor.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color:
-                        _vpaValidationResult!.success
-                            ? AppTheme.successColor
-                            : AppTheme.errorColor,
-                  ),
-                ),
-                child: Row(
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      _vpaValidationResult!.success
-                          ? Icons.check_circle
-                          : Icons.error,
-                      color:
-                          _vpaValidationResult!.success
-                              ? AppTheme.successColor
-                              : AppTheme.errorColor,
+                    const Text(
+                      'Enter UPI ID (VPA)',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _vpaValidationResult!.success
-                            ? 'VPA is valid${_vpaValidationResult!.customerName != null ? ' - ${_vpaValidationResult!.customerName}' : ''}'
-                            : _vpaValidationResult!.message ?? 'Invalid VPA',
-                        style: TextStyle(
-                          color:
-                              _vpaValidationResult!.success
-                                  ? AppTheme.successColor
-                                  : AppTheme.errorColor,
-                        ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _vpaController,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g., test@upi, user@paytm',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.person),
+                      ),
+                      keyboardType: TextInputType.emailAddress,
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      onPressed: _validateVpa,
+                      icon: const Icon(Icons.verified_user),
+                      label: const Text('Validate VPA'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        foregroundColor: Colors.white,
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
+            const SizedBox(height: 20),
 
-            const SizedBox(height: 16),
-
-            // Customer Name Input
-            TextField(
-              controller: _customerNameController,
-              decoration: InputDecoration(
-                labelText: 'Customer Name (Optional)',
-                hintText: 'Enter customer name',
-                prefixIcon: const Icon(Icons.person),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+            // Payment Details
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Payment Details',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _amountController,
+                            decoration: const InputDecoration(
+                              labelText: 'Amount (₹)',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.currency_rupee),
+                            ),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Text(
+                          'paise',
+                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 15),
+                    TextField(
+                      controller: _descriptionController,
+                      decoration: const InputDecoration(
+                        labelText: 'Description',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.description),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
+            const SizedBox(height: 20),
 
-            const SizedBox(height: 24),
+            // Action Buttons
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed:
+                        _selectedGateway != null ? _createCollectRequest : null,
+                    icon: const Icon(Icons.send),
+                    label: const Text('Create Collect Request'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _clearForm,
+                    icon: const Icon(Icons.clear),
+                    label: const Text('Clear'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
 
-            // Create UPI Collect Button
-            ElevatedButton(
-              onPressed:
-                  _isCreatingCollect || _vpaValidationResult?.success != true
-                      ? null
-                      : _createUpiCollect,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryColor,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+            // Status Display
+            if (_isLoading)
+              const Center(
+                child: Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(20.0),
+                    child: Column(
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 10),
+                        Text('Processing...'),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              child:
-                  _isCreatingCollect
-                      ? const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Colors.white,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: 12),
-                          Text('Creating UPI Collect...'),
-                        ],
-                      )
-                      : const Text(
-                        'Create UPI Collect Request',
+
+            if (_error != null)
+              Card(
+                color: Colors.red[50],
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.error, color: Colors.red, size: 30),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Error: $_error',
+                        style: const TextStyle(color: Colors.red),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            if (_vpaValidationResult != null)
+              Card(
+                color:
+                    _vpaValidationResult!.isValid
+                        ? Colors.green[50]
+                        : Colors.orange[50],
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    children: [
+                      Icon(
+                        _vpaValidationResult!.isValid
+                            ? Icons.check_circle
+                            : Icons.warning,
+                        color:
+                            _vpaValidationResult!.isValid
+                                ? Colors.green
+                                : Colors.orange,
+                        size: 30,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _vpaValidationResult!.isValid
+                            ? 'VPA is Valid'
+                            : 'VPA is Invalid',
                         style: TextStyle(
-                          fontSize: 16,
+                          color:
+                              _vpaValidationResult!.isValid
+                                  ? Colors.green[700]
+                                  : Colors.orange[700],
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Info Card
-            Card(
-              color: AppTheme.primaryColor.withOpacity(0.1),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline, color: AppTheme.primaryColor),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'UPI Collect allows you to request payment from customers. The customer will receive a payment request on their UPI app.',
-                        style: TextStyle(
-                          color: AppTheme.primaryColor,
-                          fontSize: 12,
+                      if (_vpaValidationResult!.payerName != null)
+                        Text(
+                          'Payer: ${_vpaValidationResult!.payerName}',
+                          style: const TextStyle(fontSize: 14),
                         ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+
+            if (_upiCollectResult != null)
+              Card(
+                color: Colors.blue[50],
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.payment, color: Colors.blue, size: 30),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Collect Request Created',
+                        style: TextStyle(
+                          color: Colors.blue[700],
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Transaction ID: ${_upiCollectResult!.transactionId}',
+                      ),
+                      Text('Status: ${_upiCollectResult!.status}'),
+                      if (_upiCollectResult!.collectUrl != null)
+                        Text('Collect URL: ${_upiCollectResult!.collectUrl}'),
+                      const SizedBox(height: 15),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: _checkPaymentStatus,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Check Status'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.green,
+                                foregroundColor: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed:
+                                  _upiCollectResult!.collectUrl != null
+                                      ? _redirectToPayment
+                                      : null,
+                              icon: const Icon(Icons.open_in_browser),
+                              label: const Text('Pay Now'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.orange,
+                                foregroundColor: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  void _validateVpa() async {
+    if (_vpaController.text.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please enter a VPA')));
+      return;
+    }
+
+    if (_selectedGateway == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a payment gateway')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final upiCollectService = di.sl<UpiCollectService>();
+      final result = await upiCollectService.validateVpa(
+        _vpaController.text.trim(),
+        gateway: _selectedGateway!,
+      );
+
+      setState(() {
+        _vpaValidationResult = result;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = 'VPA validation failed: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _createCollectRequest() async {
+    if (_vpaController.text.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please enter a VPA')));
+      return;
+    }
+
+    if (_amountController.text.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please enter an amount')));
+      return;
+    }
+
+    if (_selectedGateway == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a payment gateway')),
+      );
+      return;
+    }
+
+    final amount = int.tryParse(_amountController.text);
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid amount')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final upiCollectService = di.sl<UpiCollectService>();
+      final request = collect_models.UpiCollectRequest(
+        vpa: _vpaController.text.trim(),
+        amount: amount * 100, // Convert to paise
+        currency: 'INR',
+        description: _descriptionController.text.trim(),
+      );
+
+      final result = await upiCollectService.createUpiCollectRequest(
+        request,
+        gateway: _selectedGateway!,
+      );
+
+      setState(() {
+        _upiCollectResult = result;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = 'Collect request failed: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _checkPaymentStatus() async {
+    if (_upiCollectResult?.transactionId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final upiCollectService = di.sl<UpiCollectService>();
+      final result = await upiCollectService.getUpiCollectStatus(
+        _upiCollectResult!.transactionId!,
+        gateway: _selectedGateway!,
+      );
+
+      setState(() {
+        _upiCollectResult = result;
+        _isLoading = false;
+      });
+
+      // Show status update
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Payment Status: ${result.status}'),
+          backgroundColor: result.success ? Colors.green : Colors.orange,
+        ),
+      );
+    } catch (e) {
+      setState(() {
+        _error = 'Failed to check payment status: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _redirectToPayment() async {
+    if (_upiCollectResult?.collectUrl == null) return;
+
+    try {
+      // For web, open in new tab
+      // For mobile, this would typically open the UPI app or browser
+      final url = Uri.parse(_upiCollectResult!.collectUrl!);
+
+      // Show instructions to user
+      showDialog(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: const Text('Complete Payment'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Gateway: ${_upiCollectResult!.gateway?.toUpperCase()}'),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Please complete the payment in your UPI app or browser.',
+                  ),
+                  const SizedBox(height: 10),
+                  Text('Amount: ₹${_upiCollectResult!.amount}'),
+                  Text('VPA: ${_upiCollectResult!.payerVpa}'),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _checkPaymentStatus();
+                  },
+                  child: const Text('I\'ve Paid'),
+                ),
+              ],
+            ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error opening payment: $e')));
+    }
+  }
+
+  void _clearForm() {
+    _vpaController.clear();
+    _amountController.text = '100';
+    _descriptionController.text = 'UPI Payment';
+    setState(() {
+      _selectedGateway = null;
+      _vpaValidationResult = null;
+      _upiCollectResult = null;
+      _error = null;
+    });
+  }
+
+  String _getGatewayName(PaymentGatewayType type) {
+    switch (type) {
+      case PaymentGatewayType.razorpay:
+        return 'Razorpay';
+      case PaymentGatewayType.payu:
+        return 'PayU';
+      case PaymentGatewayType.phonepe:
+        return 'PhonePe';
+      case PaymentGatewayType.paytm:
+        return 'Paytm';
+      case PaymentGatewayType.stripe:
+        return 'Stripe';
+    }
+  }
+
+  Color _getGatewayColor(PaymentGatewayType type) {
+    switch (type) {
+      case PaymentGatewayType.razorpay:
+        return const Color(0xFF00A651);
+      case PaymentGatewayType.payu:
+        return const Color(0xFF00A651);
+      case PaymentGatewayType.phonepe:
+        return const Color(0xFF5F259F);
+      case PaymentGatewayType.paytm:
+        return const Color(0xFF002970);
+      case PaymentGatewayType.stripe:
+        return const Color(0xFF635BFF);
+    }
+  }
+
+  IconData _getGatewayIcon(PaymentGatewayType type) {
+    switch (type) {
+      case PaymentGatewayType.razorpay:
+        return Icons.account_balance;
+      case PaymentGatewayType.payu:
+        return Icons.payment;
+      case PaymentGatewayType.phonepe:
+        return Icons.phone_android;
+      case PaymentGatewayType.paytm:
+        return Icons.wallet;
+      case PaymentGatewayType.stripe:
+        return Icons.credit_card;
+    }
   }
 }

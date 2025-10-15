@@ -85,28 +85,10 @@ class PaymentService {
     String? merchantName,
     Map<String, dynamic>? metadata,
   }) async {
-    try {
-      final gateway = _gatewayManager.getGateway(gatewayType);
-
-      final request = UpiCollectRequest(
-        upiId: upiId,
-        amount: amount,
-        currency: currency,
-        description: description,
-        merchantId: merchantId,
-        merchantName: merchantName,
-        metadata: metadata,
-      );
-
-      // UPI Collect is handled by UpiCollectService, not through gateway interface
-      throw UnsupportedError(
-        'UPI Collect should be handled through UpiCollectService',
-      );
-    } catch (e) {
-      return UpiCollectResult.failure(
-        error: 'Error creating UPI collect request: $e',
-      );
-    }
+    // UPI Collect is handled by UpiCollectService, not through gateway interface
+    throw UnsupportedError(
+      'UPI Collect should be handled through UpiCollectService',
+    );
   }
 
   /// Verify UPI ID

@@ -1,11 +1,13 @@
 from flask import Blueprint, request, jsonify
 from models.payment_models import PaymentRequest, PaymentResponse, PaymentStatus, payment_statuses
 from utils.razorpay_service import RazorpayService
+from services.payu_service import PayuService
 import json
 from datetime import datetime
 
 payment_bp = Blueprint('payment', __name__)
 razorpay_service = RazorpayService()
+payu_service = PayuService()
 
 @payment_bp.route('/create-order', methods=['POST'])
 def create_order():
@@ -759,6 +761,353 @@ def payment_cancelled():
     except Exception as e:
         print(f"💥 Payment cancelled redirect error: {str(e)}")
         return jsonify({'error': f'Cancelled redirect failed: {str(e)}'}), 500
+
+# PayU UPI Collect Endpoints
+
+@payment_bp.route('/payu/validate-vpa', methods=['POST'])
+def payu_validate_vpa():
+    """Validate VPA using PayU"""
+    try:
+        data = request.get_json()
+        vpa = data.get('vpa')
+        
+        if not vpa:
+            return jsonify({
+                'success': False,
+                'message': 'VPA is required'
+            }), 400
+        
+        print(f"📥 PayU VPA validation request: {vpa}")
+        
+        # Validate VPA with PayU
+        result = payu_service.validate_vpa(vpa)
+        print(f"✅ PayU VPA validation result: {result}")
+        
+        return jsonify(result), 200
+        
+    except Exception as e:
+        print(f"❌ PayU VPA validation error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'PayU VPA validation failed: {str(e)}'
+        }), 500
+
+@payment_bp.route('/payu/create-collect', methods=['POST'])
+def payu_create_collect():
+    """Create UPI collect request with PayU"""
+    try:
+        data = request.get_json()
+        print(f"📥 PayU collect request: {data}")
+        
+        # Create UPI collect request with PayU
+        result = payu_service.create_collect_request(data)
+        print(f"✅ PayU collect created: {result.get('payment_id', 'N/A')}")
+        
+        return jsonify(result), 200
+        
+    except Exception as e:
+        print(f"❌ PayU collect error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'PayU collect failed: {str(e)}'
+        }), 500
+
+@payment_bp.route('/payu/collect-status/<transaction_id>', methods=['GET'])
+def payu_collect_status(transaction_id):
+    """Get PayU collect status"""
+    try:
+        print(f"📥 PayU collect status request: {transaction_id}")
+
+        # Get PayU collect status
+        result = payu_service.get_collect_status(transaction_id)
+        print(f"✅ PayU collect status: {result.get('status', 'N/A')}")
+
+        return jsonify(result), 200
+
+    except Exception as e:
+        print(f"❌ PayU collect status error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Failed to get PayU collect status: {str(e)}'
+        }), 500
+
+@payment_bp.route('/payu/success', methods=['POST', 'GET'])
+def payu_success():
+    """Handle PayU success callback"""
+    try:
+        if request.method == 'POST':
+            # Handle POST callback from PayU
+            response_data = request.form.to_dict()
+        else:
+            # Handle GET redirect from PayU
+            response_data = request.args.to_dict()
+        
+        print(f"✅ PayU success callback: {response_data}")
+        
+        # Handle success callback
+        result = payu_service.handle_success_callback(response_data)
+        
+        if result['success']:
+            # Store payment status
+            payment_id = result['payment_id']
+            order_id = result['order_id']
+            
+            if payment_id:
+                payment_statuses[payment_id] = PaymentStatus(
+                    payment_id=payment_id,
+                    order_id=order_id,
+                    status='captured',
+                    amount=int(response_data.get('amount', 0)),
+                    currency=response_data.get('udf4', 'INR'),
+                    method='upi',
+                    created_at=datetime.now(),
+                    captured_at=datetime.now()
+                )
+                print(f"✅ PayU payment {payment_id} stored as captured")
+        
+        # Return success page
+        return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Payment Success - PayU</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body { 
+                    font-family: Arial, sans-serif; 
+                    text-align: center; 
+                    padding: 50px; 
+                    background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+                    color: white;
+                    margin: 0;
+                    height: 100vh;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+                .container {
+                    background: rgba(255,255,255,0.1);
+                    padding: 40px;
+                    border-radius: 20px;
+                    backdrop-filter: blur(10px);
+                    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+                }
+                .success { 
+                    color: #4CAF50; 
+                    font-size: 48px; 
+                    margin-bottom: 20px;
+                }
+                .info { 
+                    color: rgba(255,255,255,0.9); 
+                    margin: 20px 0; 
+                    font-size: 18px;
+                }
+                .payment-details {
+                    background: rgba(255,255,255,0.1);
+                    padding: 20px;
+                    border-radius: 10px;
+                    margin: 20px 0;
+                    text-align: left;
+                }
+                .btn {
+                    background: #4CAF50;
+                    color: white;
+                    padding: 15px 30px;
+                    border: none;
+                    border-radius: 25px;
+                    font-size: 16px;
+                    cursor: pointer;
+                    margin: 10px;
+                    transition: all 0.3s;
+                }
+                .btn:hover {
+                    background: #45a049;
+                    transform: translateY(-2px);
+                }
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="success">✅</div>
+                <h1>Payment Successful!</h1>
+                <div class="info">Your PayU payment has been processed successfully.</div>
+                
+                <div class="payment-details">
+                    <p><strong>Transaction ID:</strong> """ + (response_data.get('txnid', 'N/A')) + """</p>
+                    <p><strong>Amount:</strong> ₹""" + (response_data.get('amount', '0')) + """</p>
+                    <p><strong>Status:</strong> """ + (response_data.get('status', 'Success')) + """</p>
+                </div>
+                
+                <div class="info">You can now close this window and return to the app.</div>
+                
+                <button class="btn" onclick="closeWindow()">Close Window</button>
+                <button class="btn" onclick="redirectToApp()">Return to App</button>
+            </div>
+            
+            <script>
+                function closeWindow() {
+                    window.close();
+                }
+                
+                function redirectToApp() {
+                    // Try to redirect to app using custom URL scheme
+                    window.location.href = 'razorpayapp://payment_success?payment_id=""" + (response_data.get('txnid', '')) + """&order_id=""" + (response_data.get('udf3', '')) + """';
+                    
+                    // Fallback: close window after delay
+                    setTimeout(() => {
+                        window.close();
+                    }, 2000);
+                }
+                
+                // Auto-close after 5 seconds
+                setTimeout(() => {
+                    closeWindow();
+                }, 5000);
+            </script>
+        </body>
+        </html>
+        """, 200
+        
+    except Exception as e:
+        print(f"❌ PayU success callback error: {str(e)}")
+        return jsonify({'error': f'PayU success callback failed: {str(e)}'}), 500
+
+@payment_bp.route('/payu/verify-payment/<transaction_id>', methods=['GET'])
+def payu_verify_payment(transaction_id):
+    """Verify PayU payment using transaction ID"""
+    try:
+        print(f"📥 PayU verify payment request: {transaction_id}")
+
+        # Verify payment with PayU
+        result = payu_service.verify_payment(transaction_id)
+        print(f"✅ PayU payment verification: {result.get('verified', False)}")
+
+        return jsonify(result), 200
+
+    except Exception as e:
+        print(f"❌ PayU payment verification error: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'PayU payment verification failed: {str(e)}'
+        }), 500
+
+@payment_bp.route('/payu/failure', methods=['POST', 'GET'])
+def payu_failure():
+    """Handle PayU failure callback"""
+    try:
+        if request.method == 'POST':
+            # Handle POST callback from PayU
+            response_data = request.form.to_dict()
+        else:
+            # Handle GET redirect from PayU
+            response_data = request.args.to_dict()
+        
+        print(f"❌ PayU failure callback: {response_data}")
+        
+        # Handle failure callback
+        result = payu_service.handle_failure_callback(response_data)
+        
+        # Return failure page
+        return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Payment Failed - PayU</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body { 
+                    font-family: Arial, sans-serif; 
+                    text-align: center; 
+                    padding: 50px; 
+                    background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+                    color: white;
+                    margin: 0;
+                    height: 100vh;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+                .container {
+                    background: rgba(255,255,255,0.1);
+                    padding: 40px;
+                    border-radius: 20px;
+                    backdrop-filter: blur(10px);
+                    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+                }
+                .failed { 
+                    color: #ff6b6b; 
+                    font-size: 48px; 
+                    margin-bottom: 20px;
+                }
+                .info { 
+                    color: rgba(255,255,255,0.9); 
+                    margin: 20px 0; 
+                    font-size: 18px;
+                }
+                .payment-details {
+                    background: rgba(255,255,255,0.1);
+                    padding: 20px;
+                    border-radius: 10px;
+                    margin: 20px 0;
+                    text-align: left;
+                }
+                .btn {
+                    background: #ff6b6b;
+                    color: white;
+                    padding: 15px 30px;
+                    border: none;
+                    border-radius: 25px;
+                    font-size: 16px;
+                    cursor: pointer;
+                    margin: 10px;
+                    transition: all 0.3s;
+                }
+                .btn:hover {
+                    background: #ff5252;
+                    transform: translateY(-2px);
+                }
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="failed">❌</div>
+                <h1>Payment Failed</h1>
+                <div class="info">Your PayU payment could not be processed.</div>
+                
+                <div class="payment-details">
+                    <p><strong>Transaction ID:</strong> """ + (response_data.get('txnid', 'N/A')) + """</p>
+                    <p><strong>Error:</strong> """ + (response_data.get('error', 'Payment failed')) + """</p>
+                    <p><strong>Status:</strong> """ + (response_data.get('status', 'Failed')) + """</p>
+                </div>
+                
+                <div class="info">Please try again or contact support.</div>
+                
+                <button class="btn" onclick="closeWindow()">Close Window</button>
+                <button class="btn" onclick="redirectToApp()">Return to App</button>
+            </div>
+            
+            <script>
+                function closeWindow() {
+                    window.close();
+                }
+                
+                function redirectToApp() {
+                    // Try to redirect to app using custom URL scheme
+                    window.location.href = 'razorpayapp://payment_failed?error=""" + (response_data.get('error', 'Payment failed')) + """';
+                    
+                    // Fallback: close window after delay
+                    setTimeout(() => {
+                        window.close();
+                    }, 2000);
+                }
+            </script>
+        </body>
+        </html>
+        """, 200
+        
+    except Exception as e:
+        print(f"❌ PayU failure callback error: {str(e)}")
+        return jsonify({'error': f'PayU failure callback failed: {str(e)}'}), 500
 
 @payment_bp.route('/health', methods=['GET'])
 def health_check():
