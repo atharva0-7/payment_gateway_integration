@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart';
 import '../../core/payment_gateway/payment_gateway_interface.dart';
 import '../../core/payment_gateway/payment_gateway_manager.dart'
     as gateway_manager;
-import '../../domain/entities/payment_entity.dart';
+import '../../data/models/payment_entity.dart';
+import '../../data/models/upi_collect_response.dart';
 
 /// Payment Gateway Provider for managing multiple payment gateways
 class PaymentGatewayProvider extends ChangeNotifier {

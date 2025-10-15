@@ -1,7 +1,7 @@
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:flutter/material.dart';
-import 'package:razorpay_flutter_app/data/models/payment_result.dart';
-import '../presentation/screens/razorpay_webview_screen.dart';
+import '../models/payment_result.dart';
+import '../../presentation/screens/razorpay_webview_screen.dart';
 
 class RazorpaySdkProcessor {
   late Razorpay _razorpay;

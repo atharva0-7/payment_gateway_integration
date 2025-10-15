@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../domain/entities/payment_entity.dart';
+import '../../data/models/payment_entity.dart';
+import '../../data/models/payment_method_entity.dart';
+import '../../data/models/customer_entity.dart';
 import '../providers/payment_provider.dart';
 import '../../theme/app_theme.dart';
 
@@ -31,7 +33,8 @@ class PaymentProcessingScreen extends StatefulWidget {
       _PaymentProcessingScreenState();
 }
 
-class _PaymentProcessingScreenState extends State<PaymentProcessingScreen> with WidgetsBindingObserver {
+class _PaymentProcessingScreenState extends State<PaymentProcessingScreen>
+    with WidgetsBindingObserver {
   StreamSubscription<PaymentEntity>? _statusSubscription;
   PaymentEntity? _currentPayment;
   String _statusMessage = 'Initializing payment...';
@@ -68,30 +71,29 @@ class _PaymentProcessingScreenState extends State<PaymentProcessingScreen> with 
 
   Future<void> _checkPaymentStatusOnResume() async {
     // Only check if we have a current payment and it's not in a final state
-    if (_currentPayment != null && 
-        _currentPayment!.status != 'captured' && 
-        _currentPayment!.status != 'failed' && 
+    if (_currentPayment != null &&
+        _currentPayment!.status != 'captured' &&
+        _currentPayment!.status != 'failed' &&
         _currentPayment!.status != 'cancelled') {
-      
       print('🔄 Checking payment status on resume...');
       final paymentProvider = Provider.of<PaymentProvider>(
         context,
         listen: false,
       );
-      
+
       try {
         // Get fresh payment status
         await paymentProvider.getPaymentStatus(_currentPayment!.id);
-        
+
         if (paymentProvider.currentPayment != null) {
           final updatedPayment = paymentProvider.currentPayment!;
           print('🔄 Updated payment status: ${updatedPayment.status}');
-          
+
           setState(() {
             _currentPayment = updatedPayment;
             _statusMessage = _getStatusMessage(updatedPayment.status);
           });
-          
+
           // If payment is in final state, complete the flow
           if (updatedPayment.status == 'captured' ||
               updatedPayment.status == 'failed' ||

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../core/payment_gateway/payment_gateway_interface.dart';
-import '../../domain/entities/payment_entity.dart';
+import '../../data/models/payment_entity.dart';
 
 /// Payment Flow Provider for managing payment flow state
 class PaymentFlowProvider extends ChangeNotifier {

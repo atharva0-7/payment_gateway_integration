@@ -1,8 +1,9 @@
-import '../core/network/api_client.dart';
-import '../core/payment_gateway/models/upi_collect_models.dart'
-    as collect_models;
-import '../core/payment_gateway/payment_gateway_interface.dart';
-import '../di/injection_container.dart' as di;
+import '../../core/network/api_client.dart';
+import '../models/upi_collect_request.dart';
+import '../models/upi_collect_response.dart';
+import '../models/vpa_validation_response.dart';
+import '../../core/payment_gateway/payment_gateway_interface.dart';
+import '../../di/injection_container.dart' as di;
 
 /// UPI Collect Service for handling UPI collect payments with multiple gateways
 class UpiCollectService {
@@ -11,7 +12,7 @@ class UpiCollectService {
   UpiCollectService({required ApiClient apiClient}) : _apiClient = apiClient;
 
   /// Validate VPA (Virtual Payment Address) with specific gateway
-  Future<collect_models.VpaValidationResponse> validateVpa(
+  Future<VpaValidationResponse> validateVpa(
     String vpa, {
     PaymentGatewayType? gateway,
   }) async {
@@ -39,9 +40,9 @@ class UpiCollectService {
       );
 
       if (response.isSuccess && response.data != null) {
-        return collect_models.VpaValidationResponse.fromJson(response.data!);
+        return VpaValidationResponse.fromJson(response.data!);
       } else {
-        return collect_models.VpaValidationResponse(
+        return VpaValidationResponse(
           success: false,
           vpa: vpa,
           isValid: false,
@@ -49,7 +50,7 @@ class UpiCollectService {
         );
       }
     } catch (e) {
-      return collect_models.VpaValidationResponse(
+      return VpaValidationResponse(
         success: false,
         vpa: vpa,
         isValid: false,
@@ -59,8 +60,8 @@ class UpiCollectService {
   }
 
   /// Create UPI Collect request with specific gateway
-  Future<collect_models.UpiCollectResponse> createUpiCollectRequest(
-    collect_models.UpiCollectRequest request, {
+  Future<UpiCollectResponse> createUpiCollectRequest(
+    UpiCollectRequest request, {
     PaymentGatewayType? gateway,
   }) async {
     try {
@@ -119,9 +120,9 @@ class UpiCollectService {
       );
 
       if (response.isSuccess && response.data != null) {
-        return collect_models.UpiCollectResponse.fromJson(response.data!);
+        return UpiCollectResponse.fromJson(response.data!);
       } else {
-        return collect_models.UpiCollectResponse(
+        return UpiCollectResponse(
           success: false,
           amount: request.amount,
           currency: request.currency,
@@ -131,7 +132,7 @@ class UpiCollectService {
         );
       }
     } catch (e) {
-      return collect_models.UpiCollectResponse(
+      return UpiCollectResponse(
         success: false,
         amount: request.amount,
         currency: request.currency,
@@ -143,7 +144,7 @@ class UpiCollectService {
   }
 
   /// Get UPI Collect status with specific gateway
-  Future<collect_models.UpiCollectResponse> getUpiCollectStatus(
+  Future<UpiCollectResponse> getUpiCollectStatus(
     String transactionId, {
     PaymentGatewayType? gateway,
   }) async {
@@ -161,9 +162,9 @@ class UpiCollectService {
       );
 
       if (response.isSuccess && response.data != null) {
-        return collect_models.UpiCollectResponse.fromJson(response.data!);
+        return UpiCollectResponse.fromJson(response.data!);
       } else {
-        return collect_models.UpiCollectResponse(
+        return UpiCollectResponse(
           success: false,
           amount: 0,
           currency: 'INR',
@@ -173,7 +174,7 @@ class UpiCollectService {
         );
       }
     } catch (e) {
-      return collect_models.UpiCollectResponse(
+      return UpiCollectResponse(
         success: false,
         amount: 0,
         currency: 'INR',

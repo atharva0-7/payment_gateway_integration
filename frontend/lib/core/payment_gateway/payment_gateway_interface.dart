@@ -157,44 +157,6 @@ class OrderResponse {
   }
 }
 
-/// UPI Collect request data
-class UpiCollectRequest {
-  final String upiId;
-  final int amount;
-  final String currency;
-  final String description;
-  final String? merchantId;
-  final String? merchantName;
-  final Map<String, dynamic>? metadata;
-
-  const UpiCollectRequest({
-    required this.upiId,
-    required this.amount,
-    required this.currency,
-    required this.description,
-    this.merchantId,
-    this.merchantName,
-    this.metadata,
-  });
-}
-
-/// UPI Collect response data
-class UpiCollectResponse {
-  final bool success;
-  final String? requestId;
-  final String? deepLink;
-  final String? message;
-  final Map<String, dynamic>? data;
-
-  const UpiCollectResponse({
-    required this.success,
-    this.requestId,
-    this.deepLink,
-    this.message,
-    this.data,
-  });
-}
-
 /// Main payment gateway interface
 abstract class PaymentGatewayInterface {
   /// Get gateway type
@@ -231,7 +193,6 @@ abstract class PaymentGatewayInterface {
     required String payload,
     required String signature,
   });
-
 
   /// Verify UPI ID
   Future<bool> verifyUpiId(String upiId);

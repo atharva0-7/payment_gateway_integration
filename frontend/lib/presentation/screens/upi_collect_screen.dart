@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/payment_gateway/payment_gateway_interface.dart';
-import '../../services/upi_collect_service.dart';
-import '../../core/payment_gateway/models/upi_collect_models.dart'
-    as collect_models;
+import '../../data/services/upi_collect_service.dart';
+import '../../data/models/upi_collect_request.dart';
+import '../../data/models/upi_collect_response.dart';
+import '../../data/models/vpa_validation_response.dart';
 import '../../di/injection_container.dart' as di;
 
 class UpiCollectScreen extends StatefulWidget {
@@ -19,8 +20,8 @@ class _UpiCollectScreenState extends State<UpiCollectScreen> {
   PaymentGatewayType? _selectedGateway;
 
   // State for results
-  collect_models.VpaValidationResponse? _vpaValidationResult;
-  collect_models.UpiCollectResponse? _upiCollectResult;
+  VpaValidationResponse? _vpaValidationResult;
+  UpiCollectResponse? _upiCollectResult;
   bool _isLoading = false;
   String? _error;
 
@@ -441,7 +442,7 @@ class _UpiCollectScreenState extends State<UpiCollectScreen> {
 
     try {
       final upiCollectService = di.sl<UpiCollectService>();
-      final request = collect_models.UpiCollectRequest(
+      final request = UpiCollectRequest(
         vpa: _vpaController.text.trim(),
         amount: amount * 100, // Convert to paise
         currency: 'INR',

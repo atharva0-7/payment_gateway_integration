@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
-import '../../domain/entities/payment_entity.dart';
+import '../../data/models/payment_entity.dart';
+import '../../data/models/order_entity.dart';
+import '../../data/models/payment_method_entity.dart';
+import '../../data/models/customer_entity.dart';
 import '../../domain/usecases/payment_usecases.dart';
 
 class PaymentProvider extends ChangeNotifier {

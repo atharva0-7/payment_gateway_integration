@@ -7,7 +7,7 @@ import 'payment_flow_screen.dart';
 import 'payment_gateway_selection_screen.dart';
 import 'payment_result_screen.dart';
 import 'upi_collect_screen.dart';
-import '../../services/razorpay_sdk_processor.dart';
+import '../../data/services/razorpay_sdk_processor.dart';
 import '../../core/payment_gateway/payment_gateway_interface.dart';
 import '../../domain/services/payment_service.dart';
 import '../../theme/app_theme.dart';

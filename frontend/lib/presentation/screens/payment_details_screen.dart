@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../domain/entities/payment_entity.dart';
+import '../../data/models/payment_method_entity.dart';
+import '../../data/models/customer_entity.dart';
 import '../../config/merchant_config.dart';
 import '../../theme/app_theme.dart';
-import '../../services/bank_service.dart';
+import '../../data/services/bank_service.dart';
 import '../../di/injection_container.dart' as di;
 
 class PaymentDetailsScreen extends StatefulWidget {

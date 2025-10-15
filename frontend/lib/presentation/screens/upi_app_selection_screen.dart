@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../domain/entities/payment_entity.dart';
+import '../../data/models/payment_entity.dart';
+import '../../data/models/payment_method_entity.dart';
+import '../../data/models/customer_entity.dart';
 import '../providers/payment_provider.dart';
 import '../../config/merchant_config.dart';
 import '../../theme/app_theme.dart';

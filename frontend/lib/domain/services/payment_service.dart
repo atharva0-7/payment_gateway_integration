@@ -1,7 +1,7 @@
 import '../../core/payment_gateway/payment_gateway_interface.dart';
 import '../../core/payment_gateway/payment_gateway_manager.dart'
     as gateway_manager;
-import '../entities/payment_entity.dart';
+import '../../data/models/payment_entity.dart';
 
 /// Payment Service for handling payment business logic
 class PaymentService {

@@ -1,5 +1,5 @@
 import 'dart:async';
-import '../../domain/entities/payment_entity.dart';
+import '../models/payment_entity.dart';
 
 abstract class PaymentLocalDataSource {
   Future<void> savePayment(PaymentEntity payment);

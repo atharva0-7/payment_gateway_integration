@@ -1,4 +1,7 @@
-import '../entities/payment_entity.dart';
+import '../../data/models/payment_entity.dart';
+import '../../data/models/order_entity.dart';
+import '../../data/models/payment_method_entity.dart';
+import '../../data/models/customer_entity.dart';
 
 abstract class PaymentRepository {
   Future<OrderEntity> createOrder({

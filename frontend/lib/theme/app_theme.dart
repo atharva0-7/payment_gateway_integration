@@ -12,7 +12,7 @@ class AppTheme {
   static const Color _textTertiary = Color(0xFF626F86);
   static const Color _surfaceL1 = Color(0xFFF5F7FA);
   static const Color _surfaceL2 = Color(0xFFFFFFFF);
-  static const Color _borderColor = Color(0xFF8590A2);
+  static const Color _borderColor = Color.fromARGB(255, 1, 4, 9);
   static const Color _separatorColor = Color(0xFFDCDFE4);
 
   static ThemeData get lightTheme {

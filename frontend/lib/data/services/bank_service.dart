@@ -1,5 +1,5 @@
-import '../core/network/api_client.dart';
-import '../di/injection_container.dart' as di;
+import '../../core/network/api_client.dart';
+import '../../di/injection_container.dart' as di;
 
 class BankService {
   final ApiClient _apiClient;
@@ -28,4 +28,3 @@ class BankService {
 BankService getBankService() {
   return di.sl<BankService>();
 }
-

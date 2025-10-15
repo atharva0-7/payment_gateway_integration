@@ -1,5 +1,8 @@
 import 'dart:async';
-import '../../domain/entities/payment_entity.dart';
+import '../models/payment_entity.dart';
+import '../models/order_entity.dart';
+import '../models/payment_method_entity.dart';
+import '../models/customer_entity.dart';
 import '../../domain/repositories/payment_repository.dart';
 import '../datasources/payment_remote_datasource_v2.dart';
 import '../datasources/payment_local_datasource.dart';

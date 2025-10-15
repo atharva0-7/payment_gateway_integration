@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../domain/entities/payment_entity.dart';
+import '../../data/models/payment_method_entity.dart';
 import '../../theme/app_theme.dart';
 
 class PaymentMethodScreen extends StatefulWidget {
