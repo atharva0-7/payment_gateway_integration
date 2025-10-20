@@ -4,6 +4,8 @@ import '../models/upi_collect_response.dart';
 import '../models/vpa_validation_response.dart';
 import '../../core/payment_gateway/payment_gateway_interface.dart';
 import '../../di/injection_container.dart' as di;
+import 'payu_form_service.dart';
+import 'payu_proxy_service.dart';
 
 /// UPI Collect Service for handling UPI collect payments with multiple gateways
 class UpiCollectService {
@@ -188,26 +190,88 @@ class UpiCollectService {
   /// Handle PayU payment redirection
   /// This method should be called after creating a PayU collect request
   /// to redirect the user to PayU's payment page
-  Future<void> redirectToPayUPayment({
-    required String collectUrl,
-    required Map<String, dynamic> paymentData,
+  Future<Map<String, dynamic>> redirectToPayUPayment({
+    required UpiCollectRequest request,
     required String transactionId,
+    String? customerName,
+    String? customerEmail,
+    String? customerPhone,
   }) async {
     try {
-      // For PayU, we need to redirect to their payment page with the form data
-      // This would typically be handled by the UI layer (WebView or external browser)
       print('🔗 PayU Payment Redirection:');
-      print('   Collect URL: $collectUrl');
       print('   Transaction ID: $transactionId');
-      print('   Payment Data: $paymentData');
-      print('   Note: User needs to be redirected to complete payment');
+      print('   VPA: ${request.vpa}');
+      print('   Amount: ₹${request.amount / 100}');
 
-      // In a real implementation, you would:
-      // 1. Open a WebView with the collect URL
-      // 2. Or redirect to external browser
-      // 3. Handle the success/failure callbacks
+      // Test PayU credentials first
+      PayuFormService.testPayuCredentials();
+
+      // Generate PayU payment form data
+      final paymentData = PayuFormService.generatePaymentFormData(
+        request: request,
+        transactionId: transactionId,
+        customerName: customerName,
+        customerEmail: customerEmail,
+        customerPhone: customerPhone,
+      );
+
+      // Try proxy approach first
+      try {
+        final proxyService = PayuProxyService(apiClient: _apiClient);
+        final proxyResult = await proxyService.createPayuPayment(
+          paymentData: paymentData,
+        );
+
+        if (proxyResult['success'] == true) {
+          print('✅ PayU payment created via proxy');
+          return {
+            'success': true,
+            'payment_url': proxyResult['payment_url'],
+            'payment_data': paymentData,
+            'html_form': proxyResult['html_form'],
+            'transaction_id': transactionId,
+            'upi_deep_link': PayuFormService.generateUpiDeepLink(
+              vpa: request.vpa,
+              amount: request.amount / 100,
+              merchantName: 'Test Merchant',
+              transactionId: transactionId,
+            ),
+            'method': 'proxy',
+          };
+        }
+      } catch (proxyError) {
+        print(
+          '⚠️ Proxy method failed, falling back to direct method: $proxyError',
+        );
+      }
+
+      // Fallback to direct method with PayU URL
+      final paymentUrl = PayuFormService.generatePaymentUrl(
+        request: request,
+        transactionId: transactionId,
+        customerName: customerName,
+        customerEmail: customerEmail,
+        customerPhone: customerPhone,
+      );
+
+      print('🔗 Generated PayU URL: $paymentUrl');
+
+      return {
+        'success': true,
+        'payment_url': paymentUrl,
+        'payment_data': paymentData,
+        'transaction_id': transactionId,
+        'upi_deep_link': PayuFormService.generateUpiDeepLink(
+          vpa: request.vpa,
+          amount: request.amount / 100,
+          merchantName: 'Test Merchant',
+          transactionId: transactionId,
+        ),
+        'method': 'direct',
+      };
     } catch (e) {
       print('❌ PayU redirection error: $e');
+      return {'success': false, 'error': 'PayU redirection failed: $e'};
     }
   }
 }

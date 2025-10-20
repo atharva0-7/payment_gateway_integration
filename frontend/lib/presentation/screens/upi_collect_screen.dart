@@ -5,6 +5,7 @@ import '../../data/models/upi_collect_request.dart';
 import '../../data/models/upi_collect_response.dart';
 import '../../data/models/vpa_validation_response.dart';
 import '../../di/injection_container.dart' as di;
+import 'payu_webview_screen.dart';
 
 class UpiCollectScreen extends StatefulWidget {
   const UpiCollectScreen({Key? key}) : super(key: key);
@@ -505,49 +506,144 @@ class _UpiCollectScreenState extends State<UpiCollectScreen> {
     if (_upiCollectResult?.collectUrl == null) return;
 
     try {
-      // For web, open in new tab
-      // For mobile, this would typically open the UPI app or browser
-      final url = Uri.parse(_upiCollectResult!.collectUrl!);
-
-      // Show instructions to user
-      showDialog(
-        context: context,
-        builder:
-            (context) => AlertDialog(
-              title: const Text('Complete Payment'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Gateway: ${_upiCollectResult!.gateway?.toUpperCase()}'),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Please complete the payment in your UPI app or browser.',
-                  ),
-                  const SizedBox(height: 10),
-                  Text('Amount: ₹${_upiCollectResult!.amount}'),
-                  Text('VPA: ${_upiCollectResult!.payerVpa}'),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _checkPaymentStatus();
-                  },
-                  child: const Text('I\'ve Paid'),
-                ),
-              ],
-            ),
-      );
+      // Handle different gateways
+      if (_selectedGateway == PaymentGatewayType.payu) {
+        await _handlePayUPayment();
+      } else {
+        await _handleRazorpayPayment();
+      }
     } catch (e) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Error opening payment: $e')));
     }
+  }
+
+  Future<void> _handlePayUPayment() async {
+    if (_upiCollectResult?.transactionId == null) return;
+
+    try {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+
+      final upiCollectService = di.sl<UpiCollectService>();
+      final request = UpiCollectRequest(
+        vpa: _vpaController.text.trim(),
+        amount: int.tryParse(_amountController.text) ?? 100 * 100,
+        currency: 'INR',
+        description: _descriptionController.text.trim(),
+      );
+
+      // Get PayU payment data
+      final payuData = await upiCollectService.redirectToPayUPayment(
+        request: request,
+        transactionId: _upiCollectResult!.transactionId!,
+        customerName: 'Test Customer',
+        customerEmail: 'test@example.com',
+        customerPhone: '9999999999',
+      );
+
+      if (payuData['success'] == true) {
+        // Navigate to PayU WebView
+        await Navigator.of(context).push<Map<String, dynamic>>(
+          MaterialPageRoute(
+            builder:
+                (context) => PayuWebviewScreen(
+                  paymentUrl: payuData['payment_url'],
+                  paymentData: payuData['payment_data'],
+                  transactionId: payuData['transaction_id'],
+                  onSuccess: (paymentId, orderId, signature) {
+                    setState(() {
+                      _upiCollectResult = UpiCollectResponse(
+                        success: true,
+                        paymentId: paymentId,
+                        orderId: orderId,
+                        transactionId: orderId,
+                        amount: request.amount,
+                        currency: request.currency,
+                        description: request.description,
+                        status: 'success',
+                        payerVpa: request.vpa,
+                        message: 'Payment successful',
+                        gateway: 'payu',
+                      );
+                      _isLoading = false;
+                    });
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Payment completed successfully!'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  },
+                  onError: (error) {
+                    setState(() {
+                      _error = 'Payment failed: $error';
+                      _isLoading = false;
+                    });
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Payment failed: $error'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  },
+                ),
+          ),
+        );
+      } else {
+        setState(() {
+          _error = payuData['error'] ?? 'PayU payment setup failed';
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _error = 'PayU payment error: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _handleRazorpayPayment() async {
+    // Show instructions to user for Razorpay
+    showDialog(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Complete Payment'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Gateway: ${_upiCollectResult!.gateway?.toUpperCase()}'),
+                const SizedBox(height: 10),
+                const Text(
+                  'Please complete the payment in your UPI app or browser.',
+                ),
+                const SizedBox(height: 10),
+                Text('Amount: ₹${_upiCollectResult!.amount / 100}'),
+                Text('VPA: ${_upiCollectResult!.payerVpa}'),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _checkPaymentStatus();
+                },
+                child: const Text('I\'ve Paid'),
+              ),
+            ],
+          ),
+    );
   }
 
   void _clearForm() {
